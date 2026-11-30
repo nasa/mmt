@@ -32,6 +32,7 @@ import { DATE_FORMAT } from '@/js/constants/dateFormat'
 import useAppContext from '@/js/hooks/useAppContext'
 import useAvailableProviders from '@/js/hooks/useAvailableProviders'
 import useCollectionSelectionContext from '@/js/hooks/useCollectionSelectionContext'
+import useNotificationsContext from '@/js/hooks/useNotificationsContext'
 
 import {
   GET_BULK_UPDATE_COLLECTION_TASK
@@ -41,6 +42,7 @@ import {
 } from '@/js/operations/queries/getBulkUpdateCollectionTasks'
 
 import downloadBulkUpdateTaskCsv from '@/js/utils/downloadBulkUpdateTaskCsv'
+import errorLogger from '@/js/utils/errorLogger'
 import parseError from '@/js/utils/parseError'
 
 const PAGE_SIZE = 25
@@ -99,27 +101,49 @@ const BulkActionsLandingPageHeader = () => (
  */
 const BulkActionsJobHistoryCsvButton = ({ taskId, providerId }) => {
   const apolloClient = useApolloClient()
+  const { addNotification } = useNotificationsContext()
 
-  const [fetchTask, { loading }] = useLazyQuery(GET_BULK_UPDATE_COLLECTION_TASK, {
+  const [downloadingCsv, setDownloadingCsv] = useState(false)
+
+  const [fetchTask] = useLazyQuery(GET_BULK_UPDATE_COLLECTION_TASK, {
+    fetchPolicy: 'network-only',
     variables: {
       params: {
         providerId,
         taskId
       }
-    },
-    onCompleted: (data) => {
-      downloadBulkUpdateTaskCsv({
-        apolloClient,
-        task: data.bulkUpdateCollectionTask
-      })
     }
   })
 
+  const handleDownloadCsv = async () => {
+    setDownloadingCsv(true)
+
+    try {
+      const { data, error } = await fetchTask()
+
+      if (error) throw error
+
+      await downloadBulkUpdateTaskCsv({
+        apolloClient,
+        task: data.bulkUpdateCollectionTask
+      })
+    } catch (downloadError) {
+      addNotification({
+        message: 'Error downloading CSV report',
+        variant: 'danger'
+      })
+
+      errorLogger(downloadError, 'Bulk Actions Job History: downloadBulkUpdateTaskCsv')
+    } finally {
+      setDownloadingCsv(false)
+    }
+  }
+
   return (
     <Button
-      onClick={() => fetchTask()}
-      disabled={loading}
-      loading={loading}
+      onClick={handleDownloadCsv}
+      disabled={downloadingCsv}
+      loading={downloadingCsv}
       loadingText="Preparing…"
       size="sm"
       variant="dark"
@@ -150,7 +174,7 @@ BulkActionsJobHistoryCsvButton.propTypes = {
  */
 const BulkActionsJobHistory = () => {
   const { type: conceptType } = useParams()
-  const [searchParams] = useSearchParams()
+  const [searchParams, setSearchParams] = useSearchParams()
   const { providerId, setProviderId } = useAppContext()
   const { providerIds } = useAvailableProviders()
 
@@ -172,9 +196,6 @@ const BulkActionsJobHistory = () => {
 
   const { data, loading, error } = useQuery(GET_BULK_UPDATE_COLLECTION_TASKS, {
     skip: !providerId,
-    // Job statuses change over time (PENDING -> COMPLETE) -- without this, switching back
-    // to a provider already viewed this session would show that stale cached list instead
-    // of the server's current one.
     fetchPolicy: 'network-only',
     variables: {
       params: { providerId }
@@ -201,6 +222,22 @@ const BulkActionsJobHistory = () => {
   useEffect(() => {
     setActivePage(1)
   }, [providerId])
+
+  // Keep the URL's providerId in sync with the dropdown so that returning here via
+  // browser Back (e.g. from a job opened under the new provider) lands on a URL that
+  // matches the provider actually shown, instead of re-triggering the mount effect
+  // above with the stale provider the page was first opened with.
+  const handleProviderChange = (event) => {
+    const newProviderId = event.target.value
+
+    setProviderId(newProviderId)
+    setSearchParams((prevSearchParams) => {
+      const nextSearchParams = new URLSearchParams(prevSearchParams)
+      nextSearchParams.set('providerId', newProviderId)
+
+      return nextSearchParams
+    }, { replace: true })
+  }
 
   const buildJobIdCell = (taskId) => (
     <Link to={`/${conceptType}/bulk-actions/${taskId}?providerId=${providerId}`}>
@@ -260,7 +297,7 @@ const BulkActionsJobHistory = () => {
                 <Form.Label className="fw-bold">Select Provider Context</Form.Label>
                 <Form.Select
                   value={providerId || ''}
-                  onChange={(event) => setProviderId(event.target.value)}
+                  onChange={handleProviderChange}
                 >
                   <For each={providerIds}>
                     {(id) => (<option key={id} value={id}>{id}</option>)}

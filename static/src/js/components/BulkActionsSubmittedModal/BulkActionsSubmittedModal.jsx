@@ -24,7 +24,7 @@ import CustomModal from '@/js/components/CustomModal/CustomModal'
  *     show={showSubmittedModal}
  *     taskId={taskId}
  *     onClose={() => navigate('/collections/bulk-actions')}
- *     onViewJobStatus={() => navigate(`/collections/bulk-actions/${taskId}`)}
+ *     onViewJobStatus={() => navigate(`/collections/bulk-actions/${taskId}?providerId=${selectedProvider}`)}
  *   />
  * )
  */

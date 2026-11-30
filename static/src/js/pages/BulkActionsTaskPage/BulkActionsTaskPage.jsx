@@ -96,6 +96,7 @@ const BulkActionsTaskPage = () => {
     data, loading, error, refetch
   } = useQuery(GET_BULK_UPDATE_COLLECTION_TASK, {
     skip: !providerId,
+    fetchPolicy: 'network-only',
     variables: {
       params: {
         providerId,

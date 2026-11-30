@@ -6,7 +6,11 @@ import {
   waitFor
 } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { createRoutesStub, Link } from 'react-router'
+import {
+  createRoutesStub,
+  Link,
+  useLocation
+} from 'react-router'
 
 import { GET_COLLECTIONS } from '@/js/operations/queries/getCollections'
 import {
@@ -336,7 +340,13 @@ const Stub = createRoutesStub([
   },
   {
     path: '/:type/bulk-actions/:taskId',
-    Component: () => <div>Bulk actions task page</div>
+    // Surfaces the search string so a test can confirm View Job Status carries the task's
+    // own provider, not whatever the app-wide provider context happens to be.
+    Component: () => {
+      const { search } = useLocation()
+
+      return <div>{`Bulk actions task page${search}`}</div>
+    }
   },
   {
     path: '/404',
@@ -1661,7 +1671,11 @@ describe('BulkActionsEditPage component', () => {
 
       await user.click(screen.getByRole('button', { name: 'View Job Status' }))
 
-      expect(await screen.findByText('Bulk actions task page')).toBeInTheDocument()
+      // Regression check: the task was created under TESTPROV (the selected collection's
+      // provider), so navigating to view it must carry that same provider -- not fall
+      // through to whatever the app-wide provider context happens to be, which can differ
+      // and would otherwise make a just-submitted task fail to load.
+      expect(await screen.findByText('Bulk actions task page?providerId=TESTPROV')).toBeInTheDocument()
     })
 
     test('Close navigates to the bulk actions landing page', async () => {

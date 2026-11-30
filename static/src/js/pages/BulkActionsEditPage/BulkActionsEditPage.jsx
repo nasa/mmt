@@ -381,7 +381,10 @@ const BulkActionsEditPage = () => {
   const handleViewJobStatus = () => {
     setShowSubmittedModal(false)
     skipNavigationGuardRef.current = true
-    navigate(`/${conceptType}/bulk-actions/${taskId}`)
+    // The task was created under selectedProvider, which can differ from the app-wide
+    // provider context the task page falls back to -- without this, looking up the task
+    // can fail even though it was just submitted successfully.
+    navigate(`/${conceptType}/bulk-actions/${taskId}?providerId=${selectedProvider}`)
   }
 
   // Clears the in-progress field/action-type configuration instead of leaving the page --

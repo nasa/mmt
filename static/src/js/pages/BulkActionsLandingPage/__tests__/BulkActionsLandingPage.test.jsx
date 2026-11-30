@@ -5,13 +5,17 @@ import userEvent from '@testing-library/user-event'
 import {
   MemoryRouter,
   Route,
-  Routes
+  Routes,
+  useLocation
 } from 'react-router'
 
 import AppContext from '@/js/context/AppContext'
 import CollectionSelectionContextProvider from '@/js/providers/CollectionSelectionContextProvider/CollectionSelectionContextProvider'
+import NotificationsContextProvider from '@/js/providers/NotificationsContextProvider/NotificationsContextProvider'
 import useCollectionSelectionContext from '@/js/hooks/useCollectionSelectionContext'
 import useAvailableProviders from '@/js/hooks/useAvailableProviders'
+
+import Notifications from '@/js/components/Notifications/Notifications'
 
 import {
   GET_BULK_UPDATE_COLLECTION_TASK
@@ -21,11 +25,13 @@ import {
 } from '@/js/operations/queries/getBulkUpdateCollectionTasks'
 
 import downloadBulkUpdateTaskCsv from '@/js/utils/downloadBulkUpdateTaskCsv'
+import errorLogger from '@/js/utils/errorLogger'
 
 import BulkActionsLandingPage from '../BulkActionsLandingPage'
 
 vi.mock('@/js/hooks/useAvailableProviders')
 vi.mock('@/js/utils/downloadBulkUpdateTaskCsv')
+vi.mock('@/js/utils/errorLogger')
 
 useAvailableProviders.mockReturnValue({ providerIds: ['MMT_1', 'MMT_2'] })
 
@@ -47,6 +53,14 @@ const PreSelectCollections = () => {
       Select collections
     </button>
   )
+}
+
+// Surfaces the current URL search string so tests can assert on it without reaching
+// into the router's internals.
+const LocationProbe = () => {
+  const { search } = useLocation()
+
+  return <div data-testid="location-search">{search}</div>
 }
 
 const buildTaskSummary = (index, overrides = {}) => ({
@@ -92,16 +106,20 @@ const setup = ({
     }
     >
       <MockedProvider mocks={mocks}>
-        <CollectionSelectionContextProvider>
-          <PreSelectCollections />
-          <MemoryRouter initialEntries={[initialEntry]}>
-            <Routes>
-              <Route path="/:type/bulk-actions" element={<BulkActionsLandingPage />} />
-              <Route path="/:type/bulk-actions/edit" element={<div>Bulk actions edit page</div>} />
-              <Route path="/:type/bulk-actions/:taskId" element={<div>Bulk actions task page</div>} />
-            </Routes>
-          </MemoryRouter>
-        </CollectionSelectionContextProvider>
+        <NotificationsContextProvider>
+          <Notifications />
+          <CollectionSelectionContextProvider>
+            <PreSelectCollections />
+            <MemoryRouter initialEntries={[initialEntry]}>
+              <LocationProbe />
+              <Routes>
+                <Route path="/:type/bulk-actions" element={<BulkActionsLandingPage />} />
+                <Route path="/:type/bulk-actions/edit" element={<div>Bulk actions edit page</div>} />
+                <Route path="/:type/bulk-actions/:taskId" element={<div>Bulk actions task page</div>} />
+              </Routes>
+            </MemoryRouter>
+          </CollectionSelectionContextProvider>
+        </NotificationsContextProvider>
       </MockedProvider>
     </AppContext.Provider>
   )
@@ -154,6 +172,24 @@ describe('BulkActionsLandingPage component', () => {
       await user.selectOptions(select, 'MMT_1')
 
       expect(setProviderId).toHaveBeenCalledWith('MMT_1')
+    })
+
+    // Regression test: without this sync, the URL kept the provider the page was first
+    // opened with, so navigating to a job under the newly selected provider and then
+    // hitting browser Back re-triggered the mount effect with the stale URL value and
+    // silently reverted the provider selection.
+    test('updates the URL providerId to match the dropdown', async () => {
+      const { user } = setup({
+        mocks: [buildTasksMock('MMT_2', [])],
+        initialEntry: '/collections/bulk-actions?providerId=MMT_2'
+      })
+
+      expect(screen.getByTestId('location-search')).toHaveTextContent('?providerId=MMT_2')
+
+      const select = screen.getByRole('combobox', { name: 'Select Provider Context' })
+      await user.selectOptions(select, 'MMT_1')
+
+      expect(screen.getByTestId('location-search')).toHaveTextContent('?providerId=MMT_1')
     })
   })
 
@@ -331,6 +367,53 @@ describe('BulkActionsLandingPage component', () => {
         const [{ task }] = downloadBulkUpdateTaskCsv.mock.calls[0]
 
         expect(task.taskId).toBe('BU-1001')
+      })
+
+      test('shows a notification and re-enables the button when the download fails', async () => {
+        downloadBulkUpdateTaskCsv.mockRejectedValueOnce(new Error('Download failed'))
+
+        const taskDetailMock = {
+          request: {
+            query: GET_BULK_UPDATE_COLLECTION_TASK,
+            variables: {
+              params: {
+                providerId: 'MMT_2',
+                taskId: 'BU-1001'
+              }
+            }
+          },
+          result: {
+            data: {
+              bulkUpdateCollectionTask: {
+                taskId: 'BU-1001',
+                name: null,
+                createdAt: '2024-01-01T00:00:00.000Z',
+                status: 'COMPLETE',
+                statusMessage: null,
+                requestJsonBody: {},
+                collectionStatuses: []
+              }
+            }
+          }
+        }
+
+        const mocks = [
+          buildTasksMock('MMT_2', [buildTaskSummary(1)]),
+          taskDetailMock
+        ]
+
+        const { user } = setup({ mocks })
+
+        const csvButton = await screen.findByRole('button', { name: 'CSV Report' })
+        await user.click(csvButton)
+
+        expect(await screen.findByText('Error downloading CSV report')).toBeInTheDocument()
+        expect(errorLogger).toHaveBeenCalledWith(
+          expect.any(Error),
+          'Bulk Actions Job History: downloadBulkUpdateTaskCsv'
+        )
+
+        expect(screen.getByRole('button', { name: 'CSV Report' })).toBeEnabled()
       })
     })
   })
