@@ -116,6 +116,12 @@ const BulkActionsEditPage = () => {
   const [updateValueJson, setUpdateValueJson] = useState('{}')
   const [homePageUrl, setHomePageUrl] = useState('')
   const [taskId, setTaskId] = useState(null)
+  // Captured alongside taskId at submission time, rather than read live from
+  // selectedProvider when View Job Status is clicked -- selectedCollections (and so
+  // selectedProvider) can still change while the submitted modal is showing (e.g. an Undo
+  // toast from a pre-submit removal), which would otherwise risk navigating with a stale
+  // or null providerId for a task that was actually submitted under a different one.
+  const [submittedProviderId, setSubmittedProviderId] = useState(null)
   const [showSubmittedModal, setShowSubmittedModal] = useState(false)
 
   // Read in the Undo action's onClick instead of closed over, so it reflects whatever
@@ -359,6 +365,7 @@ const BulkActionsEditPage = () => {
         const { taskId: newTaskId } = createBulkUpdateCollectionTask
 
         setTaskId(newTaskId)
+        setSubmittedProviderId(variables.providerId)
         setShowSubmittedModal(true)
       },
       onError: (error) => {
@@ -381,10 +388,10 @@ const BulkActionsEditPage = () => {
   const handleViewJobStatus = () => {
     setShowSubmittedModal(false)
     skipNavigationGuardRef.current = true
-    // The task was created under selectedProvider, which can differ from the app-wide
-    // provider context the task page falls back to -- without this, looking up the task
-    // can fail even though it was just submitted successfully.
-    navigate(`/${conceptType}/bulk-actions/${taskId}?providerId=${selectedProvider}`)
+    // Uses submittedProviderId (captured at submission time), not the live selectedProvider
+    // -- the task page otherwise falls back to the app-wide provider context, which can
+    // differ and make a successfully submitted task fail to load.
+    navigate(`/${conceptType}/bulk-actions/${taskId}?providerId=${submittedProviderId}`)
   }
 
   // Clears the in-progress field/action-type configuration instead of leaving the page --
