@@ -86,6 +86,18 @@ const setup = ({
             )
           }
         />
+        <Route
+          path="/collections/bulk-actions/:taskId"
+          element={
+            (
+              <PrimaryNavigationGroup
+                childItems={[]}
+                title="Collections"
+                {...overrideProps}
+              />
+            )
+          }
+        />
       </Routes>
     </MemoryRouter>
   )
@@ -115,6 +127,7 @@ describe('PrimaryNavigationGroup', () => {
     expect(PrimaryNavigationLink).toHaveBeenNthCalledWith(
       1,
       {
+        isActive: false,
         tabIndex: '-1',
         title: 'Link 1',
         to: '/link-1',
@@ -126,6 +139,7 @@ describe('PrimaryNavigationGroup', () => {
     expect(PrimaryNavigationLink).toHaveBeenNthCalledWith(
       2,
       {
+        isActive: false,
         tabIndex: '-1',
         title: 'Link 2',
         to: '/link-2',
@@ -161,6 +175,7 @@ describe('PrimaryNavigationGroup', () => {
       expect(PrimaryNavigationLink).toHaveBeenNthCalledWith(
         3,
         {
+          isActive: true,
           tabIndex: '0',
           title: 'Link 1',
           to: '/link-1',
@@ -172,6 +187,7 @@ describe('PrimaryNavigationGroup', () => {
       expect(PrimaryNavigationLink).toHaveBeenNthCalledWith(
         4,
         {
+          isActive: false,
           tabIndex: '0',
           title: 'Link 2',
           to: '/link-2',
@@ -235,6 +251,42 @@ describe('PrimaryNavigationGroup', () => {
       })
 
       expect(screen.getByRole('listitem')).toBeInTheDocument()
+    })
+  })
+
+  describe('when the current path matches multiple child routes with overlapping prefixes', () => {
+    test('marks only the most specific matching child as active', () => {
+      setup({
+        overrideInitialEntries: ['/collections/bulk-actions/123'],
+        overrideProps: {
+          childItems: [
+            {
+              title: 'All Collections',
+              to: '/collections'
+            },
+            {
+              title: 'Bulk Actions',
+              to: '/collections/bulk-actions'
+            }
+          ]
+        }
+      })
+
+      expect(PrimaryNavigationLink).toHaveBeenCalledWith(
+        expect.objectContaining({
+          title: 'All Collections',
+          isActive: false
+        }),
+        {}
+      )
+
+      expect(PrimaryNavigationLink).toHaveBeenCalledWith(
+        expect.objectContaining({
+          title: 'Bulk Actions',
+          isActive: true
+        }),
+        {}
+      )
     })
   })
 
