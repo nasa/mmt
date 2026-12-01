@@ -15,12 +15,10 @@ import useCollectionSelectionContext from '@/js/hooks/useCollectionSelectionCont
 /**
  * Renders a BulkActionsEditNavigationGuard component.
  *
- * Warns before navigating away from the bulk-actions edit page while a selection is active,
- * since leaving discards it along with the in-progress configuration. The "Bulk Actions" nav
- * item is an exception -- clicking it while already here is a no-op -- but only for that
- * PUSH; a POP (browser Back/Forward) landing on the same path is a real exit and still
- * warns, so historyAction is captured in a ref since blocker.location alone can't tell them
- * apart. While a submission is in flight, the same block applies but without a Leave option.
+ * Warns before navigating away from the edit page while a selection is active. The sidebar's
+ * "Bulk Actions" link is a no-op exception (it already renders as the active section),
+ * identified by its `fromBulkActionsSidebarLink` state flag (set in Layout.jsx) so other
+ * links to the same path, like this page's own breadcrumb, still warn as usual.
  *
  * @component
  * @example <caption>Render a BulkActionsEditNavigationGuard</caption>
@@ -50,6 +48,7 @@ const BulkActionsEditNavigationGuard = ({ skipRef, submitting }) => {
   const isBlockedByLandingLink = (
     blocker.state === 'blocked'
     && blocker.location.pathname === landingPath
+    && blocker.location.state?.fromBulkActionsSidebarLink
     && lastHistoryActionRef.current !== 'POP'
   )
 

@@ -117,13 +117,15 @@ describe('BulkActionsTaskPage component', () => {
     expect(await screen.findByRole('heading', { name: 'Job Status: BU-1005' })).toBeInTheDocument()
   })
 
-  test('links Back to All Jobs with the providerId preserved', async () => {
+  test('breadcrumbs back to Bulk Actions History with the providerId preserved', async () => {
     setup()
 
     await screen.findByRole('heading', { name: 'Job Status: BU-1005' })
 
-    expect(screen.getByRole('link', { name: 'Back to All Jobs' }))
+    expect(screen.getByRole('link', { name: 'Bulk Actions History' }))
       .toHaveAttribute('href', '/collections/bulk-actions?providerId=MMT_2')
+
+    expect(screen.getByText('BU-1005', { selector: '.breadcrumb-item.active' })).toBeInTheDocument()
   })
 
   describe('when providerId is missing from the URL', () => {

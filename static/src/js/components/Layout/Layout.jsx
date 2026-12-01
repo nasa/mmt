@@ -154,6 +154,10 @@ const Layout = ({ className, displayNav }) => {
                                   {
                                     to: '/collections/bulk-actions',
                                     title: 'Bulk Actions',
+                                    // Distinguishes this click from any other link landing on the
+                                    // same path (e.g. the edit page's own breadcrumb) -- see
+                                    // BulkActionsEditNavigationGuard's isBlockedByLandingLink.
+                                    state: { fromBulkActionsSidebarLink: true },
                                     visible: bulkUpdateEnabled
                                   },
                                   {

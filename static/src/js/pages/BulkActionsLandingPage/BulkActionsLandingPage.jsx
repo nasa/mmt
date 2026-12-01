@@ -5,11 +5,7 @@ import {
   useParams,
   useSearchParams
 } from 'react-router'
-import {
-  useApolloClient,
-  useLazyQuery,
-  useQuery
-} from '@apollo/client'
+import { useLazyQuery, useQuery } from '@apollo/client'
 import Alert from 'react-bootstrap/Alert'
 import Badge from 'react-bootstrap/Badge'
 import Card from 'react-bootstrap/Card'
@@ -32,7 +28,7 @@ import { DATE_FORMAT } from '@/js/constants/dateFormat'
 
 import useAvailableProviders from '@/js/hooks/useAvailableProviders'
 import useCollectionSelectionContext from '@/js/hooks/useCollectionSelectionContext'
-import useNotificationsContext from '@/js/hooks/useNotificationsContext'
+import useDownloadBulkUpdateTaskCsv from '@/js/hooks/useDownloadBulkUpdateTaskCsv'
 
 import {
   GET_BULK_UPDATE_COLLECTION_TASK
@@ -41,8 +37,6 @@ import {
   GET_BULK_UPDATE_COLLECTION_TASKS
 } from '@/js/operations/queries/getBulkUpdateCollectionTasks'
 
-import downloadBulkUpdateTaskCsv from '@/js/utils/downloadBulkUpdateTaskCsv'
-import errorLogger from '@/js/utils/errorLogger'
 import parseError from '@/js/utils/parseError'
 
 // ["ALL"] (case-insensitive) is CMR's sentinel for "every collection under this provider",
@@ -71,12 +65,25 @@ const getTotalCollectionsDisplay = (requestJsonBody) => {
  *   <BulkActionsLandingPageHeader />
  * )
  */
-const BulkActionsLandingPageHeader = () => (
-  <PageHeader
-    pageType="secondary"
-    title="Bulk Actions History"
-  />
-)
+const BulkActionsLandingPageHeader = () => {
+  const { type } = useParams()
+
+  return (
+    <PageHeader
+      pageType="secondary"
+      title="Bulk Actions History"
+      breadcrumbs={
+        [
+          {
+            label: 'Bulk Actions History',
+            to: `/${type}/bulk-actions`,
+            active: true
+          }
+        ]
+      }
+    />
+  )
+}
 
 /**
  * Renders a BulkActionsJobHistoryCsvButton component.
@@ -93,11 +100,6 @@ const BulkActionsLandingPageHeader = () => (
  * )
  */
 const BulkActionsJobHistoryCsvButton = ({ taskId, providerId }) => {
-  const apolloClient = useApolloClient()
-  const { addNotification } = useNotificationsContext()
-
-  const [downloadingCsv, setDownloadingCsv] = useState(false)
-
   const [fetchTask] = useLazyQuery(GET_BULK_UPDATE_COLLECTION_TASK, {
     fetchPolicy: 'network-only',
     variables: {
@@ -108,29 +110,16 @@ const BulkActionsJobHistoryCsvButton = ({ taskId, providerId }) => {
     }
   })
 
-  const handleDownloadCsv = async () => {
-    setDownloadingCsv(true)
-
-    try {
+  const { downloadingCsv, handleDownloadCsv } = useDownloadBulkUpdateTaskCsv({
+    getTask: async () => {
       const { data, error } = await fetchTask()
 
       if (error) throw error
 
-      await downloadBulkUpdateTaskCsv({
-        apolloClient,
-        task: data.bulkUpdateCollectionTask
-      })
-    } catch (downloadError) {
-      addNotification({
-        message: 'Error downloading CSV report',
-        variant: 'danger'
-      })
-
-      errorLogger(downloadError, 'Bulk Actions Job History: downloadBulkUpdateTaskCsv')
-    } finally {
-      setDownloadingCsv(false)
-    }
-  }
+      return data.bulkUpdateCollectionTask
+    },
+    logContext: 'Bulk Actions Job History: downloadBulkUpdateTaskCsv'
+  })
 
   return (
     <Button
@@ -323,7 +312,13 @@ const BulkActionsJobHistory = () => {
           }
 
           {
-            !loading && !error && items.length === 0 && (
+            !loading && !error && !providerId && (
+              <Alert variant="info">Select a provider to view its job history.</Alert>
+            )
+          }
+
+          {
+            !loading && !error && providerId && items.length === 0 && (
               <Alert variant="info">No bulk update jobs found for this provider.</Alert>
             )
           }

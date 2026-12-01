@@ -124,6 +124,13 @@ describe('BulkActionsLandingPage component', () => {
     expect(screen.getByText('View past bulk updates and monitor pending jobs.')).toBeInTheDocument()
   })
 
+  test('renders an active breadcrumb for the current page', () => {
+    setup({ mocks: [buildTasksMock('MMT_2', [])] })
+
+    expect(screen.getByText('Bulk Actions History', { selector: '.breadcrumb-item.active' }))
+      .toBeInTheDocument()
+  })
+
   describe('when no collections are selected', () => {
     test('does not show a selection banner', () => {
       setup({ mocks: [buildTasksMock('MMT_2', [])] })
@@ -182,6 +189,8 @@ describe('BulkActionsLandingPage component', () => {
       expect(screen.getByRole('option', { name: 'No Provider Selected' })).toBeInTheDocument()
       expect(screen.getByText('Job History')).toBeInTheDocument()
       expect(screen.queryByText(/Loading job history/)).not.toBeInTheDocument()
+      expect(screen.getByText('Select a provider to view its job history.')).toBeInTheDocument()
+      expect(screen.queryByText('No bulk update jobs found for this provider.')).not.toBeInTheDocument()
     })
   })
 

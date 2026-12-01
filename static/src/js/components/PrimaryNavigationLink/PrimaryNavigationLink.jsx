@@ -11,6 +11,7 @@ import './PrimaryNavigationLink.scss'
  * @property {Array} [childItems] An optional array of children elements.
  * @property {Boolean} [isChild] An optional boolean to designate the item as a child.
  * @property {Boolean} [isActive] An optional boolean indicating this item is the active navigation item.
+ * @property {Object} [state] An optional react-router location state to attach to the navigation.
  * @property {String} title The title for the item.
  * @property {String} to The page to link to.
  * @property {String} [version] An optional string to be used for the version.
@@ -46,6 +47,7 @@ const PrimaryNavigationLink = ({
   title,
   to,
   isActive,
+  state,
   visible,
   tabIndex
 }) => {
@@ -62,6 +64,7 @@ const PrimaryNavigationLink = ({
       >
         <NavLink
           to={to}
+          state={state}
           className={
             () => classNames([
               'primary-navigation-link__link nav-link w-100 d-flex align-items-center justify-content-between py-1 px-2 ms-2 border-start border-2 rounded-0',
@@ -96,6 +99,7 @@ const PrimaryNavigationLink = ({
 
 PrimaryNavigationLink.defaultProps = {
   isActive: false,
+  state: undefined,
   visible: true,
   tabIndex: '-1'
 }
@@ -104,6 +108,8 @@ PrimaryNavigationLink.propTypes = {
   title: PropTypes.string.isRequired,
   to: PropTypes.string.isRequired,
   isActive: PropTypes.bool,
+  // eslint-disable-next-line react/forbid-prop-types
+  state: PropTypes.object,
   visible: PropTypes.bool,
   tabIndex: PropTypes.string
 }

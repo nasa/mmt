@@ -164,6 +164,7 @@ describe('Layout component', () => {
               {
                 to: '/collections/bulk-actions',
                 title: 'Bulk Actions',
+                state: { fromBulkActionsSidebarLink: true },
                 visible: false
               },
               {
@@ -322,6 +323,7 @@ describe('Layout component', () => {
                 {
                   to: '/collections/bulk-actions',
                   title: 'Bulk Actions',
+                  state: { fromBulkActionsSidebarLink: true },
                   visible: false
                 },
                 {

@@ -6,7 +6,7 @@ import {
   useParams,
   useSearchParams
 } from 'react-router'
-import { useApolloClient, useQuery } from '@apollo/client'
+import { useQuery } from '@apollo/client'
 import Alert from 'react-bootstrap/Alert'
 import Card from 'react-bootstrap/Card'
 import Col from 'react-bootstrap/Col'
@@ -18,7 +18,7 @@ import BulkActionsTaskCollectionDetails from '@/js/components/BulkActionsTaskCol
 import Page from '@/js/components/Page/Page'
 import PageHeader from '@/js/components/PageHeader/PageHeader'
 
-import useNotificationsContext from '@/js/hooks/useNotificationsContext'
+import useDownloadBulkUpdateTaskCsv from '@/js/hooks/useDownloadBulkUpdateTaskCsv'
 
 import { TERMINAL_STATUSES } from '@/js/constants/bulkActions'
 
@@ -26,8 +26,6 @@ import {
   GET_BULK_UPDATE_COLLECTION_TASK
 } from '@/js/operations/queries/getBulkUpdateCollectionTask'
 
-import downloadBulkUpdateTaskCsv from '@/js/utils/downloadBulkUpdateTaskCsv'
-import errorLogger from '@/js/utils/errorLogger'
 import parseError from '@/js/utils/parseError'
 
 /**
@@ -43,13 +41,22 @@ const BulkActionsTaskPageHeader = ({ backToAllJobsPath }) => {
   const { taskId } = useParams()
 
   return (
-    <>
-      <Link to={backToAllJobsPath} className="d-inline-block mb-2">Back to All Jobs</Link>
-      <PageHeader
-        pageType="secondary"
-        title={`Job Status: ${taskId}`}
-      />
-    </>
+    <PageHeader
+      pageType="secondary"
+      title={`Job Status: ${taskId}`}
+      breadcrumbs={
+        [
+          {
+            label: 'Bulk Actions History',
+            to: backToAllJobsPath
+          },
+          {
+            label: taskId,
+            active: true
+          }
+        ]
+      }
+    />
   )
 }
 
@@ -76,9 +83,6 @@ BulkActionsTaskPageHeader.propTypes = {
  */
 const BulkActionsTaskPage = () => {
   const navigate = useNavigate()
-  const apolloClient = useApolloClient()
-  const { addNotification } = useNotificationsContext()
-  const [downloadingCsv, setDownloadingCsv] = useState(false)
   const [refreshing, setRefreshing] = useState(false)
   const { taskId, type: conceptType } = useParams()
   const [searchParams] = useSearchParams()
@@ -101,6 +105,11 @@ const BulkActionsTaskPage = () => {
   })
 
   const task = data?.bulkUpdateCollectionTask
+
+  const { downloadingCsv, handleDownloadCsv } = useDownloadBulkUpdateTaskCsv({
+    getTask: async () => task,
+    logContext: 'Bulk Actions Task Page: downloadBulkUpdateTaskCsv'
+  })
 
   const handleRetryFailed = () => {
     const { requestJsonBody, collectionStatuses = [] } = task
@@ -139,26 +148,6 @@ const BulkActionsTaskPage = () => {
       await refetch()
     } finally {
       setRefreshing(false)
-    }
-  }
-
-  const handleDownloadCsv = async () => {
-    setDownloadingCsv(true)
-
-    try {
-      await downloadBulkUpdateTaskCsv({
-        apolloClient,
-        task
-      })
-    } catch (downloadError) {
-      addNotification({
-        message: 'Error downloading CSV report',
-        variant: 'danger'
-      })
-
-      errorLogger(downloadError, 'Bulk Actions Task Page: downloadBulkUpdateTaskCsv')
-    } finally {
-      setDownloadingCsv(false)
     }
   }
 

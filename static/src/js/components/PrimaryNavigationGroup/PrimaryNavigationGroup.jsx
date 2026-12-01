@@ -164,6 +164,7 @@ const PrimaryNavigationGroup = ({
                   ({
                     title: childTitle,
                     to: childTo,
+                    state: childState,
                     visible: childVisible
                   }) => (
                     <PrimaryNavigationLink
@@ -171,6 +172,7 @@ const PrimaryNavigationGroup = ({
                       title={childTitle}
                       to={childTo}
                       isActive={childTo === activeChildTo}
+                      state={childState}
                       visible={childVisible}
                       tabIndex={isOpen ? '0' : '-1'}
                     />
@@ -195,6 +197,8 @@ PrimaryNavigationGroup.propTypes = {
     PropTypes.shape({
       title: PropTypes.string.isRequired,
       to: PropTypes.string.isRequired,
+      // eslint-disable-next-line react/forbid-prop-types
+      state: PropTypes.object,
       visible: PropTypes.bool
     }).isRequired
   ).isRequired,

@@ -412,6 +412,16 @@ describe('BulkActionsEditPage component', () => {
     })
   })
 
+  test('breadcrumbs back to Bulk Actions History', async () => {
+    setup()
+
+    expect(await screen.findByRole('link', { name: 'Bulk Actions History' }))
+      .toHaveAttribute('href', '/collections/bulk-actions')
+
+    expect(screen.getByText('Configure Bulk Update', { selector: '.breadcrumb-item.active' }))
+      .toBeInTheDocument()
+  })
+
   test('shows the selected collection count', async () => {
     const { user } = setup()
 

@@ -411,7 +411,26 @@ const BulkActionsEditPage = () => {
   return (
     <Page
       pageType="secondary"
-      header={<PageHeader pageType="secondary" title="Configure Bulk Update" />}
+      header={
+        (
+          <PageHeader
+            pageType="secondary"
+            title="Configure Bulk Update"
+            breadcrumbs={
+              [
+                {
+                  label: 'Bulk Actions History',
+                  to: `/${conceptType}/bulk-actions`
+                },
+                {
+                  label: 'Configure Bulk Update',
+                  active: true
+                }
+              ]
+            }
+          />
+        )
+      }
     >
       <p className="text-secondary">
         {`You are configuring an update for ${selectedCollections.length} collection(s).`}
