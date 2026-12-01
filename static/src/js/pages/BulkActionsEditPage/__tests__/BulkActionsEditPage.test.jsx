@@ -29,10 +29,9 @@ import BulkActionsEditPage from '../BulkActionsEditPage'
 
 vi.mock('@/js/utils/errorLogger')
 
-// The controlled-value pickers (KeywordPicker, PlatformField, InstrumentField,
-// DataCenterField) each have their own unit tests covering KMS-fetching -- these default
-// mocks just keep that network traffic out of page-level tests. A few tests below override
-// one per-test with real-ish data to prove the picker is wired into the page end to end.
+// The controlled-value pickers (KeywordPicker, PlatformField, InstrumentField, DataCenterField)
+// have their own KMS-fetching unit tests -- these defaults just keep that traffic out of
+// page-level tests. A few tests below override one with real-ish data to prove it's wired in.
 vi.mock('@/js/hooks/useControlledKeywords', () => ({
   __esModule: true,
   default: vi.fn(() => ({
@@ -312,10 +311,9 @@ const SelectionCountObserver = () => {
   )
 }
 
-// Cancel no longer navigates away (it only clears the field/action-type selection) -- a few
-// tests still need some way to actually leave the edit page, the same way a sidebar link
-// would in production. Rendered alongside the page itself (not as a sibling of the router),
-// since Link needs to be inside the Router's own tree to work.
+// Cancel no longer navigates away (it only clears the field/action-type selection), so a few
+// tests need another way to leave the edit page. Rendered alongside the page itself, since
+// Link needs to be inside the Router's own tree to work.
 const EditPageWithLeaveLink = () => (
   <>
     <BulkActionsEditPage />
@@ -336,7 +334,13 @@ const Stub = createRoutesStub([
   },
   {
     path: '/:type/bulk-actions',
-    Component: () => <div>Bulk actions landing page</div>
+    // Surfaces the search string so a test can confirm Close carries the just-submitted
+    // task's provider -- the landing page now reads providerId from the URL only.
+    Component: () => {
+      const { search } = useLocation()
+
+      return <div>{`Bulk actions landing page${search}`}</div>
+    }
   },
   {
     path: '/:type/bulk-actions/:taskId',
@@ -1702,7 +1706,10 @@ describe('BulkActionsEditPage component', () => {
 
       await user.click(screen.getByRole('button', { name: 'Close' }))
 
-      expect(await screen.findByText('Bulk actions landing page')).toBeInTheDocument()
+      // Regression check: the landing page now reads providerId from the URL only, so
+      // Close must carry the just-submitted task's provider (TESTPROV) rather than
+      // dropping it and leaving the page on "No Provider Selected".
+      expect(await screen.findByText('Bulk actions landing page?providerId=TESTPROV')).toBeInTheDocument()
     })
   })
 
@@ -1815,7 +1822,7 @@ describe('BulkActionsEditPage component', () => {
       await screen.findByText('Bulk Update Submitted')
 
       await user.click(screen.getByRole('button', { name: 'Close' }))
-      await screen.findByText('Bulk actions landing page')
+      await screen.findByText(/Bulk actions landing page/)
 
       expect(screen.getByTestId('selection-count')).toHaveTextContent('0')
     })

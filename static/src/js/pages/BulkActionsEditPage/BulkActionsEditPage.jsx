@@ -65,14 +65,9 @@ const UPDATE_VALUE_SECTION_LABELS = {
   FIND_AND_UPDATE: 'Update With'
 }
 
-// ADD_TO_EXISTING adds a brand new entry -- there's no existing value for a blank/null key to
-// "remove", and a key the schema marks required (see buildUpdateValueJsonSchema) must still
-// be non-blank and can never be null. CLEAR_ALL_AND_REPLACE/FIND_AND_REPLACE overwrite the whole
-// matched entry (see typeConfig.helpText above) under the same required-field rule, so a key
-// left blank/deleted there is left out of the replacement, not kept from the existing entry.
-// FIND_AND_UPDATE's partial merge really does keep/remove a field on the existing entry --
-// except a required one, which (like the other action types) can never be set to null, even
-// though it's still fine to leave blank/untouched there.
+// Blank/deleted keys are dropped from ADD_TO_EXISTING and the two full-replace actions, but
+// kept as-is under FIND_AND_UPDATE's partial merge. A required key (see
+// buildUpdateValueJsonSchema) can never be set to null under any action type, though.
 const UPDATE_VALUE_JSON_HELP_TEXT = {
   ADD_TO_EXISTING: "Delete a key or leave it blank to leave it out of the new entry. A key marked required can't be left blank or set to null.",
   CLEAR_ALL_AND_REPLACE: "This replaces the whole entry, so a key left blank or deleted is left out of it, not kept from the entry it's replacing. A key marked required can't be left blank or set to null.",
@@ -382,7 +377,10 @@ const BulkActionsEditPage = () => {
   const handleCloseSubmittedModal = () => {
     setShowSubmittedModal(false)
     skipNavigationGuardRef.current = true
-    navigate(`/${conceptType}/bulk-actions`)
+    // Uses submittedProviderId (captured at submission time), not the live selectedProvider
+    // -- the landing page now reads providerId from the URL only, so without this the user
+    // would land on "No Provider Selected" instead of the job they just submitted.
+    navigate(`/${conceptType}/bulk-actions?providerId=${submittedProviderId}`)
   }
 
   const handleViewJobStatus = () => {

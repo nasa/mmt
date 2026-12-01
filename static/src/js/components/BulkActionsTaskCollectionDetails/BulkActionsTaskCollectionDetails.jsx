@@ -10,20 +10,13 @@ import Spinner from 'react-bootstrap/Spinner'
 import Button from '@/js/components/Button/Button'
 import ControlledPaginatedContent from '@/js/components/ControlledPaginatedContent/ControlledPaginatedContent'
 
+import { BULK_ACTIONS_PAGE_SIZE, STATUS_BADGE_VARIANTS } from '@/js/constants/bulkActions'
+
 import {
   GET_COLLECTIONS_SHORT_NAME_VERSION
 } from '@/js/operations/queries/getCollectionsShortNameVersion'
 
 import parseError from '@/js/utils/parseError'
-
-const PAGE_SIZE = 25
-
-const STATUS_BADGE_VARIANTS = {
-  UPDATED: 'success',
-  FAILED: 'danger',
-  PENDING: 'warning',
-  SKIPPED: 'secondary'
-}
 
 /**
  * @typedef {Object} BulkActionsTaskCollectionDetailsProps
@@ -52,7 +45,7 @@ const BulkActionsTaskCollectionDetails = ({ conceptType, collectionStatuses }) =
   const [activePage, setActivePage] = useState(1)
   const [expandedConceptIds, setExpandedConceptIds] = useState(new Set())
 
-  const totalPages = Math.max(1, Math.ceil(collectionStatuses.length / PAGE_SIZE))
+  const totalPages = Math.max(1, Math.ceil(collectionStatuses.length / BULK_ACTIONS_PAGE_SIZE))
 
   // Clamp back onto the last valid page, e.g. if collectionStatuses shrinks after a refresh.
   useEffect(() => {
@@ -60,8 +53,8 @@ const BulkActionsTaskCollectionDetails = ({ conceptType, collectionStatuses }) =
   }, [activePage, totalPages])
 
   const pageStatuses = collectionStatuses.slice(
-    (activePage - 1) * PAGE_SIZE,
-    activePage * PAGE_SIZE
+    (activePage - 1) * BULK_ACTIONS_PAGE_SIZE,
+    activePage * BULK_ACTIONS_PAGE_SIZE
   )
 
   const pageConceptIds = pageStatuses.map(({ conceptId }) => conceptId)
@@ -121,7 +114,7 @@ const BulkActionsTaskCollectionDetails = ({ conceptType, collectionStatuses }) =
     <ControlledPaginatedContent
       activePage={activePage}
       count={collectionStatuses.length}
-      limit={PAGE_SIZE}
+      limit={BULK_ACTIONS_PAGE_SIZE}
       setPage={setActivePage}
     >
       {
@@ -146,7 +139,6 @@ const BulkActionsTaskCollectionDetails = ({ conceptType, collectionStatuses }) =
                     return (
                       // A React.Fragment (not a second-level array push) keeps each row and
                       // its optional expanded detail row adjacent as one table-row group.
-                      // eslint-disable-next-line react/jsx-key
                       <React.Fragment key={conceptId}>
                         <tr>
                           <td>

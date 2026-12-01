@@ -9,7 +9,6 @@ import {
   useLocation
 } from 'react-router'
 
-import AppContext from '@/js/context/AppContext'
 import CollectionSelectionContextProvider from '@/js/providers/CollectionSelectionContextProvider/CollectionSelectionContextProvider'
 import NotificationsContextProvider from '@/js/providers/NotificationsContextProvider/NotificationsContextProvider'
 import useCollectionSelectionContext from '@/js/hooks/useCollectionSelectionContext'
@@ -91,43 +90,30 @@ const buildTasksMock = (providerId, items) => ({
 
 const setup = ({
   mocks = [],
-  providerId = 'MMT_2',
-  setProviderId = vi.fn(),
-  initialEntry = '/collections/bulk-actions'
+  initialEntry = '/collections/bulk-actions?providerId=MMT_2'
 } = {}) => {
   const user = userEvent.setup()
 
   render(
-    <AppContext.Provider value={
-      {
-        providerId,
-        setProviderId
-      }
-    }
-    >
-      <MockedProvider mocks={mocks}>
-        <NotificationsContextProvider>
-          <Notifications />
-          <CollectionSelectionContextProvider>
-            <PreSelectCollections />
-            <MemoryRouter initialEntries={[initialEntry]}>
-              <LocationProbe />
-              <Routes>
-                <Route path="/:type/bulk-actions" element={<BulkActionsLandingPage />} />
-                <Route path="/:type/bulk-actions/edit" element={<div>Bulk actions edit page</div>} />
-                <Route path="/:type/bulk-actions/:taskId" element={<div>Bulk actions task page</div>} />
-              </Routes>
-            </MemoryRouter>
-          </CollectionSelectionContextProvider>
-        </NotificationsContextProvider>
-      </MockedProvider>
-    </AppContext.Provider>
+    <MockedProvider mocks={mocks}>
+      <NotificationsContextProvider>
+        <Notifications />
+        <CollectionSelectionContextProvider>
+          <PreSelectCollections />
+          <MemoryRouter initialEntries={[initialEntry]}>
+            <LocationProbe />
+            <Routes>
+              <Route path="/:type/bulk-actions" element={<BulkActionsLandingPage />} />
+              <Route path="/:type/bulk-actions/edit" element={<div>Bulk actions edit page</div>} />
+              <Route path="/:type/bulk-actions/:taskId" element={<div>Bulk actions task page</div>} />
+            </Routes>
+          </MemoryRouter>
+        </CollectionSelectionContextProvider>
+      </NotificationsContextProvider>
+    </MockedProvider>
   )
 
-  return {
-    user,
-    setProviderId
-  }
+  return { user }
 }
 
 describe('BulkActionsLandingPage component', () => {
@@ -162,66 +148,40 @@ describe('BulkActionsLandingPage component', () => {
   })
 
   describe('provider selector', () => {
-    test('offers every available provider and calls setProviderId when changed', async () => {
-      const { user, setProviderId } = setup({ mocks: [buildTasksMock('MMT_2', [])] })
+    test('offers every available provider and reflects the one in the URL', () => {
+      setup({ mocks: [buildTasksMock('MMT_2', [])] })
 
-      const select = screen.getByRole('combobox', { name: 'Select Provider Context' })
+      const select = screen.getByRole('combobox', { name: 'Select a Provider' })
 
       expect(select).toHaveValue('MMT_2')
-
-      await user.selectOptions(select, 'MMT_1')
-
-      expect(setProviderId).toHaveBeenCalledWith('MMT_1')
+      expect(screen.getByRole('option', { name: 'MMT_1' })).toBeInTheDocument()
+      expect(screen.getByRole('option', { name: 'MMT_2' })).toBeInTheDocument()
     })
 
-    // Regression test: without this sync, the URL kept the provider the page was first
-    // opened with, so navigating to a job under the newly selected provider and then
-    // hitting browser Back re-triggered the mount effect with the stale URL value and
-    // silently reverted the provider selection.
+    // Regression test: the URL is this page's only source of truth for the selected
+    // provider, so the dropdown must write straight to it rather than to app context.
     test('updates the URL providerId to match the dropdown', async () => {
-      const { user } = setup({
-        mocks: [buildTasksMock('MMT_2', [])],
-        initialEntry: '/collections/bulk-actions?providerId=MMT_2'
-      })
+      const { user } = setup({ mocks: [buildTasksMock('MMT_2', [])] })
 
       expect(screen.getByTestId('location-search')).toHaveTextContent('?providerId=MMT_2')
 
-      const select = screen.getByRole('combobox', { name: 'Select Provider Context' })
+      const select = screen.getByRole('combobox', { name: 'Select a Provider' })
       await user.selectOptions(select, 'MMT_1')
 
       expect(screen.getByTestId('location-search')).toHaveTextContent('?providerId=MMT_1')
     })
   })
 
-  describe('when arriving with ?providerId= in the URL (e.g. Back to All Jobs)', () => {
-    test('syncs the app-wide provider context when it differs', () => {
-      const { setProviderId } = setup({
-        mocks: [buildTasksMock('MMT_2', [])],
-        providerId: 'MMT_2',
-        initialEntry: '/collections/bulk-actions?providerId=MMT_1'
-      })
+  describe('when there is no providerId in the URL', () => {
+    test('defaults the dropdown to "No Provider Selected" and skips the job history query', () => {
+      setup({ initialEntry: '/collections/bulk-actions' })
 
-      expect(setProviderId).toHaveBeenCalledWith('MMT_1')
-    })
+      const select = screen.getByRole('combobox', { name: 'Select a Provider' })
 
-    test('does not call setProviderId when the URL already matches', () => {
-      const { setProviderId } = setup({
-        mocks: [buildTasksMock('MMT_2', [])],
-        providerId: 'MMT_2',
-        initialEntry: '/collections/bulk-actions?providerId=MMT_2'
-      })
-
-      expect(setProviderId).not.toHaveBeenCalled()
-    })
-
-    test('does not call setProviderId when the URL has no providerId', () => {
-      const { setProviderId } = setup({
-        mocks: [buildTasksMock('MMT_2', [])],
-        providerId: 'MMT_2',
-        initialEntry: '/collections/bulk-actions'
-      })
-
-      expect(setProviderId).not.toHaveBeenCalled()
+      expect(select).toHaveValue('')
+      expect(screen.getByRole('option', { name: 'No Provider Selected' })).toBeInTheDocument()
+      expect(screen.getByText('Job History')).toBeInTheDocument()
+      expect(screen.queryByText(/Loading job history/)).not.toBeInTheDocument()
     })
   })
 
@@ -248,6 +208,27 @@ describe('BulkActionsLandingPage component', () => {
 
       expect(await screen.findByText(/An error occurred/)).toBeInTheDocument()
       expect(screen.getByText(/Try refreshing the page/)).toBeInTheDocument()
+    })
+
+    test('suggests picking another provider when the current one is not in the available list', async () => {
+      const errorMock = {
+        request: {
+          query: GET_BULK_UPDATE_COLLECTION_TASKS,
+          variables: {
+            params: { providerId: 'NOT_A_REAL_PROVIDER' }
+          }
+        },
+        error: new Error('An error occurred')
+      }
+
+      setup({
+        mocks: [errorMock],
+        initialEntry: '/collections/bulk-actions?providerId=NOT_A_REAL_PROVIDER'
+      })
+
+      expect(await screen.findByText(/An error occurred/)).toBeInTheDocument()
+      expect(screen.getByText(/Make another selection from the dropdown menu/)).toBeInTheDocument()
+      expect(screen.queryByText(/Try refreshing the page/)).not.toBeInTheDocument()
     })
 
     test('shows an empty-state message when the provider has no jobs', async () => {

@@ -4,10 +4,9 @@ import {
 
 import constructDownloadableFile from '@/js/utils/constructDownloadableFile'
 
-// GET_COLLECTIONS_SHORT_NAME_VERSION's `limit` becomes CMR's own `page_size` parameter
-// (see cmr-graphql's handlePagingParams), which CMR's search API docs cap at 2000 -- a
-// chunk larger than that would have CMR silently return fewer items than conceptIds
-// requested, dropping some shortName/version lookups instead of erroring.
+// GET_COLLECTIONS_SHORT_NAME_VERSION's `limit` maps to CMR's `page_size`, capped at 2000 --
+// above that CMR silently returns fewer items than requested instead of erroring, dropping
+// some shortName/version lookups.
 const CHUNK_SIZE = 2000
 
 const CSV_HEADER = ['Concept ID', 'Short Name', 'Version', 'Status', 'Details']

@@ -18,8 +18,9 @@ import BulkActionsTaskCollectionDetails from '@/js/components/BulkActionsTaskCol
 import Page from '@/js/components/Page/Page'
 import PageHeader from '@/js/components/PageHeader/PageHeader'
 
-import useAppContext from '@/js/hooks/useAppContext'
 import useNotificationsContext from '@/js/hooks/useNotificationsContext'
+
+import { TERMINAL_STATUSES } from '@/js/constants/bulkActions'
 
 import {
   GET_BULK_UPDATE_COLLECTION_TASK
@@ -28,12 +29,6 @@ import {
 import downloadBulkUpdateTaskCsv from '@/js/utils/downloadBulkUpdateTaskCsv'
 import errorLogger from '@/js/utils/errorLogger'
 import parseError from '@/js/utils/parseError'
-
-// Per-collection statuses that count as "done" for percent complete -- a collection
-// either lands in one of these or stays PENDING. SKIPPED is grouped into the Failed tile
-// for display, but still counts toward completion, so a task where every collection was
-// skipped reads as 100% rather than stuck at 0%.
-const TERMINAL_STATUSES = ['UPDATED', 'FAILED', 'SKIPPED']
 
 /**
  * Renders a BulkActionsTaskPageHeader component
@@ -69,8 +64,9 @@ BulkActionsTaskPageHeader.propTypes = {
  * covered, with an expandable error/skip reason per collection. Linked to from the "Bulk
  * Update Submitted" modal's "View Job Status" action and from the Bulk Actions landing
  * page's job history table -- both append `?providerId=`, since `bulkUpdateCollectionTask`
- * requires a provider and this route doesn't otherwise carry one. Falls back to the
- * global provider context if that query param is missing (e.g. a bookmarked bare URL).
+ * requires a provider and this route doesn't otherwise carry one. The URL is the only
+ * source for it -- if that query param is missing (e.g. a bookmarked bare URL), a warning
+ * asks the user to return to Bulk Actions and open the job from there.
  *
  * @component
  * @example <caption>Render a BulkActionsTaskPage</caption>
@@ -86,9 +82,8 @@ const BulkActionsTaskPage = () => {
   const [refreshing, setRefreshing] = useState(false)
   const { taskId, type: conceptType } = useParams()
   const [searchParams] = useSearchParams()
-  const { providerId: appContextProviderId } = useAppContext()
 
-  const providerId = searchParams.get('providerId') || appContextProviderId
+  const providerId = searchParams.get('providerId')
 
   const backToAllJobsPath = `/${conceptType}/bulk-actions${providerId ? `?providerId=${providerId}` : ''}`
 
@@ -214,18 +209,17 @@ const BulkActionsTaskPage = () => {
           ), {})
 
           const updated = countByStatus.UPDATED || 0
+          const failed = countByStatus.FAILED || 0
           const skipped = countByStatus.SKIPPED || 0
-          const failed = (countByStatus.FAILED || 0) + skipped
           const pending = countByStatus.PENDING || 0
 
           const completedCount = TERMINAL_STATUSES
             .reduce((sum, terminalStatus) => sum + (countByStatus[terminalStatus] || 0), 0)
           const percentComplete = total === 0 ? 0 : Math.round((completedCount / total) * 100)
 
-          // Deliberately just FAILED, not the combined `failed` tile total above --
-          // handleRetryFailed only re-selects FAILED collections, so a task with only
-          // SKIPPED ones shouldn't show a retry button that would retry nothing.
-          const hasFailedCollections = (countByStatus.FAILED || 0) > 0
+          // Retrying only re-selects FAILED collections, so a task with only SKIPPED
+          // ones shouldn't show a retry button that would retry nothing.
+          const hasFailedCollections = failed > 0
 
           return (
             <>
@@ -255,7 +249,7 @@ const BulkActionsTaskPage = () => {
                     loadingText="Preparing…"
                     variant="dark"
                   >
-                    Download CSV
+                    Download Report
                   </Button>
                 </div>
               </div>
@@ -263,7 +257,7 @@ const BulkActionsTaskPage = () => {
               <Card className="mb-4">
                 <Card.Header className="d-flex justify-content-between align-items-center">
                   <span className="fw-bold">Overall Progress</span>
-                  <span className="fw-bold text-primary">{`${percentComplete}% Complete`}</span>
+                  <span className="fw-bold text-secondary">{`${percentComplete}% Complete`}</span>
                 </Card.Header>
                 <Card.Body>
                   {
@@ -285,6 +279,10 @@ const BulkActionsTaskPage = () => {
                       <div className="small text-uppercase text-danger">Failed</div>
                     </Col>
                     <Col className="border-start">
+                      <div className="h4 mb-0 text-secondary">{skipped}</div>
+                      <div className="small text-uppercase text-secondary">Skipped</div>
+                    </Col>
+                    <Col className="border-start">
                       <div className="h4 mb-0 text-warning">{pending}</div>
                       <div className="small text-uppercase text-warning">Pending</div>
                     </Col>
@@ -295,7 +293,7 @@ const BulkActionsTaskPage = () => {
               <Card className="mb-4">
                 <Card.Header className="d-flex justify-content-between align-items-center">
                   <span className="fw-bold">Collection Details</span>
-                  <span className="fw-bold text-primary">{`${total} Items`}</span>
+                  <span className="fw-bold text-secondary">{`${total} Items`}</span>
                 </Card.Header>
                 <Card.Body>
                   <BulkActionsTaskCollectionDetails

@@ -27,9 +27,9 @@ import Page from '@/js/components/Page/Page'
 import PageHeader from '@/js/components/PageHeader/PageHeader'
 import Table from '@/js/components/Table/Table'
 
+import { BULK_ACTIONS_PAGE_SIZE, TASK_STATUS_BADGE_VARIANTS } from '@/js/constants/bulkActions'
 import { DATE_FORMAT } from '@/js/constants/dateFormat'
 
-import useAppContext from '@/js/hooks/useAppContext'
 import useAvailableProviders from '@/js/hooks/useAvailableProviders'
 import useCollectionSelectionContext from '@/js/hooks/useCollectionSelectionContext'
 import useNotificationsContext from '@/js/hooks/useNotificationsContext'
@@ -45,16 +45,9 @@ import downloadBulkUpdateTaskCsv from '@/js/utils/downloadBulkUpdateTaskCsv'
 import errorLogger from '@/js/utils/errorLogger'
 import parseError from '@/js/utils/parseError'
 
-const PAGE_SIZE = 25
-
-const TASK_STATUS_BADGE_VARIANTS = {
-  IN_PROGRESS: 'warning',
-  COMPLETE: 'success'
-}
-
-// ["ALL"] (case-insensitive) is CMR's sentinel for "every collection under this
-// provider", not a one-item list -- without this check it would misleadingly show as
-// "1 collection" instead of "All".
+// ["ALL"] (case-insensitive) is CMR's sentinel for "every collection under this provider",
+// not a one-item list -- without this check it would misleadingly show as "1 collection"
+// instead of "All". See https://cmr.earthdata.nasa.gov/ingest/site/docs/ingest/api.html#collection-bulk-update
 const isAllConceptIdsSentinel = (conceptIds) => (
   Array.isArray(conceptIds) && conceptIds.length === 1 && conceptIds[0]?.toUpperCase() === 'ALL'
 )
@@ -175,24 +168,13 @@ BulkActionsJobHistoryCsvButton.propTypes = {
 const BulkActionsJobHistory = () => {
   const { type: conceptType } = useParams()
   const [searchParams, setSearchParams] = useSearchParams()
-  const { providerId, setProviderId } = useAppContext()
   const { providerIds } = useAvailableProviders()
 
+  // The URL is this page's source of truth for which provider's job history is shown --
+  // the dropdown and the query below both read providerId from here, not from app context.
+  const providerId = searchParams.get('providerId')
+
   const [activePage, setActivePage] = useState(1)
-
-  // "Back to All Jobs" (BulkActionsTaskPage) appends ?providerId= to return to the same
-  // provider context a task was viewed under. Sync it into the app-wide provider context
-  // once on arrival -- the dropdown and the query below both read providerId from there,
-  // not from the URL, so this is the one point where the URL can override it.
-  useEffect(() => {
-    const urlProviderId = searchParams.get('providerId')
-
-    if (urlProviderId && urlProviderId !== providerId) {
-      setProviderId(urlProviderId)
-    }
-    // Deliberately empty deps -- this is a one-time sync from the URL on arrival, not a
-    // reaction to providerId changing afterward (e.g. via the dropdown below).
-  }, [])
 
   const { data, loading, error } = useQuery(GET_BULK_UPDATE_COLLECTION_TASKS, {
     skip: !providerId,
@@ -202,10 +184,14 @@ const BulkActionsJobHistory = () => {
     }
   })
 
+  // A URL can carry a providerId the user has no access to (e.g. hand-edited or stale) --
+  // once the available-providers list has loaded, that's not something refreshing fixes.
+  const isUnknownProvider = providerIds.length > 0 && !providerIds.includes(providerId)
+
   const items = [...(data?.bulkUpdateCollectionTasks?.items || [])]
     .sort((a, b) => moment.utc(b.createdAt).valueOf() - moment.utc(a.createdAt).valueOf())
 
-  const totalPages = Math.max(1, Math.ceil(items.length / PAGE_SIZE))
+  const totalPages = Math.max(1, Math.ceil(items.length / BULK_ACTIONS_PAGE_SIZE))
 
   // Clamp back onto the last valid page, e.g. after switching to a provider with fewer jobs.
   useEffect(() => {
@@ -213,8 +199,8 @@ const BulkActionsJobHistory = () => {
   }, [activePage, totalPages])
 
   const pageItems = items.slice(
-    (activePage - 1) * PAGE_SIZE,
-    activePage * PAGE_SIZE
+    (activePage - 1) * BULK_ACTIONS_PAGE_SIZE,
+    activePage * BULK_ACTIONS_PAGE_SIZE
   )
 
   // Switching provider is a new list -- always start from its first page rather than
@@ -223,17 +209,17 @@ const BulkActionsJobHistory = () => {
     setActivePage(1)
   }, [providerId])
 
-  // Keep the URL's providerId in sync with the dropdown so that returning here via
-  // browser Back (e.g. from a job opened under the new provider) lands on a URL that
-  // matches the provider actually shown, instead of re-triggering the mount effect
-  // above with the stale provider the page was first opened with.
   const handleProviderChange = (event) => {
     const newProviderId = event.target.value
 
-    setProviderId(newProviderId)
     setSearchParams((prevSearchParams) => {
       const nextSearchParams = new URLSearchParams(prevSearchParams)
-      nextSearchParams.set('providerId', newProviderId)
+
+      if (newProviderId) {
+        nextSearchParams.set('providerId', newProviderId)
+      } else {
+        nextSearchParams.delete('providerId')
+      }
 
       return nextSearchParams
     }, { replace: true })
@@ -281,7 +267,7 @@ const BulkActionsJobHistory = () => {
       dataAccessorFn: buildCreatedAtCell
     },
     {
-      title: 'Logs',
+      title: 'Reports',
       className: 'col-auto',
       dataAccessorFn: buildCsvReportCell
     }
@@ -294,11 +280,12 @@ const BulkActionsJobHistory = () => {
           <Card className="mb-4">
             <Card.Body>
               <Form.Group controlId="bulk-actions-job-history-provider">
-                <Form.Label className="fw-bold">Select Provider Context</Form.Label>
+                <Form.Label className="fw-bold">Select a Provider</Form.Label>
                 <Form.Select
                   value={providerId || ''}
                   onChange={handleProviderChange}
                 >
+                  <option value="">No Provider Selected</option>
                   <For each={providerIds}>
                     {(id) => (<option key={id} value={id}>{id}</option>)}
                   </For>
@@ -326,7 +313,11 @@ const BulkActionsJobHistory = () => {
           {
             error && (
               <Alert variant="danger">
-                {`${parseError(error)} Try refreshing the page.`}
+                {
+                  isUnknownProvider
+                    ? `${parseError(error)} Make another selection from the dropdown menu.`
+                    : `${parseError(error)} Try refreshing the page.`
+                }
               </Alert>
             )
           }
@@ -342,7 +333,7 @@ const BulkActionsJobHistory = () => {
               <ControlledPaginatedContent
                 activePage={activePage}
                 count={items.length}
-                limit={PAGE_SIZE}
+                limit={BULK_ACTIONS_PAGE_SIZE}
                 setPage={setActivePage}
               >
                 {
@@ -354,7 +345,7 @@ const BulkActionsJobHistory = () => {
                         generateCellKey={({ taskId }, dataKey) => `column_${dataKey}_${taskId}`}
                         generateRowKey={({ taskId }) => `row_${taskId}`}
                         data={pageItems}
-                        limit={PAGE_SIZE}
+                        limit={BULK_ACTIONS_PAGE_SIZE}
                         noDataMessage="No bulk update jobs found for this provider."
                       />
                       {

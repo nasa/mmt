@@ -9,7 +9,6 @@ import {
   useLocation
 } from 'react-router'
 
-import AppContext from '@/js/context/AppContext'
 import NotificationsContextProvider from '@/js/providers/NotificationsContextProvider/NotificationsContextProvider'
 
 import {
@@ -89,26 +88,23 @@ const EditPageStub = () => {
 
 const setup = ({
   mocks = [buildTaskMock()],
-  initialEntry = '/collections/bulk-actions/BU-1005?providerId=MMT_2',
-  appContextProviderId
+  initialEntry = '/collections/bulk-actions/BU-1005?providerId=MMT_2'
 } = {}) => {
   const user = userEvent.setup()
 
   render(
-    <AppContext.Provider value={{ providerId: appContextProviderId }}>
-      <MockedProvider mocks={mocks}>
-        <NotificationsContextProvider>
-          <Notifications />
-          <MemoryRouter initialEntries={[initialEntry]}>
-            <Routes>
-              <Route path="/:type/bulk-actions/:taskId" element={<BulkActionsTaskPage />} />
-              <Route path="/:type/bulk-actions/edit" element={<EditPageStub />} />
-              <Route path="/:type/bulk-actions" element={<div>Bulk actions landing page</div>} />
-            </Routes>
-          </MemoryRouter>
-        </NotificationsContextProvider>
-      </MockedProvider>
-    </AppContext.Provider>
+    <MockedProvider mocks={mocks}>
+      <NotificationsContextProvider>
+        <Notifications />
+        <MemoryRouter initialEntries={[initialEntry]}>
+          <Routes>
+            <Route path="/:type/bulk-actions/:taskId" element={<BulkActionsTaskPage />} />
+            <Route path="/:type/bulk-actions/edit" element={<EditPageStub />} />
+            <Route path="/:type/bulk-actions" element={<div>Bulk actions landing page</div>} />
+          </Routes>
+        </MemoryRouter>
+      </NotificationsContextProvider>
+    </MockedProvider>
   )
 
   return { user }
@@ -131,19 +127,9 @@ describe('BulkActionsTaskPage component', () => {
   })
 
   describe('when providerId is missing from the URL', () => {
-    test('falls back to the app context provider and still loads the task', async () => {
+    test('shows a warning and does not fall back to any other provider source', () => {
       setup({
         initialEntry: '/collections/bulk-actions/BU-1005',
-        appContextProviderId: 'MMT_2'
-      })
-
-      expect(await screen.findByRole('heading', { name: 'Job Status: BU-1005' })).toBeInTheDocument()
-    })
-
-    test('shows an error when there is also no app context provider to fall back to', () => {
-      setup({
-        initialEntry: '/collections/bulk-actions/BU-1005',
-        appContextProviderId: undefined,
         mocks: []
       })
 
@@ -175,7 +161,7 @@ describe('BulkActionsTaskPage component', () => {
   })
 
   describe('Overall Progress stats', () => {
-    test('folds SKIPPED into Failed and counts every terminal status toward percent complete', async () => {
+    test('counts every terminal status toward percent complete, with FAILED and SKIPPED shown separately', async () => {
       setup({
         mocks: [
           buildTaskMock({
@@ -212,6 +198,9 @@ describe('BulkActionsTaskPage component', () => {
 
       expect(await screen.findByText('80% Complete')).toBeInTheDocument()
       expect(screen.getByText('5 Items')).toBeInTheDocument()
+
+      expect(screen.getByText('1', { selector: '.text-danger.h4' })).toBeInTheDocument()
+      expect(screen.getByText('1', { selector: '.text-secondary.h4' })).toBeInTheDocument()
     })
 
     test('renders the task-level statusMessage when present', async () => {
@@ -238,7 +227,7 @@ describe('BulkActionsTaskPage component', () => {
       expect(screen.queryByRole('button', { name: 'New Bulk Update from Failed' })).not.toBeInTheDocument()
     })
 
-    test('does not render the button when only SKIPPED collections push the Failed tile above zero', async () => {
+    test('does not render the button when there are only SKIPPED collections', async () => {
       setup({
         mocks: [
           buildTaskMock({
@@ -259,9 +248,8 @@ describe('BulkActionsTaskPage component', () => {
       })
 
       await screen.findByText('100% Complete')
-      // SKIPPED is folded into the Failed tile for display, but handleRetryFailed only
-      // ever re-selects FAILED collections -- with none here, retrying would be a no-op.
-      expect(screen.getByText('1', { selector: '.text-danger.h4' })).toBeInTheDocument()
+      expect(screen.getByText('0', { selector: '.text-danger.h4' })).toBeInTheDocument()
+      expect(screen.getByText('1', { selector: '.text-secondary.h4' })).toBeInTheDocument()
       expect(screen.queryByRole('button', { name: 'New Bulk Update from Failed' })).not.toBeInTheDocument()
     })
   })
@@ -302,13 +290,13 @@ describe('BulkActionsTaskPage component', () => {
     })
   })
 
-  describe('Download CSV', () => {
+  describe('Download Report', () => {
     test('calls downloadBulkUpdateTaskCsv with the loaded task', async () => {
       const { user } = setup()
 
       await screen.findByText('100% Complete')
 
-      await user.click(screen.getByRole('button', { name: 'Download CSV' }))
+      await user.click(screen.getByRole('button', { name: 'Download Report' }))
 
       expect(downloadBulkUpdateTaskCsv).toHaveBeenCalledTimes(1)
 
@@ -325,7 +313,7 @@ describe('BulkActionsTaskPage component', () => {
 
       await screen.findByText('100% Complete')
 
-      await user.click(screen.getByRole('button', { name: 'Download CSV' }))
+      await user.click(screen.getByRole('button', { name: 'Download Report' }))
 
       expect(await screen.findByText('Error downloading CSV report')).toBeInTheDocument()
       expect(errorLogger).toHaveBeenCalledWith(
@@ -333,7 +321,7 @@ describe('BulkActionsTaskPage component', () => {
         'Bulk Actions Task Page: downloadBulkUpdateTaskCsv'
       )
 
-      expect(screen.getByRole('button', { name: 'Download CSV' })).toBeEnabled()
+      expect(screen.getByRole('button', { name: 'Download Report' })).toBeEnabled()
     })
   })
 
