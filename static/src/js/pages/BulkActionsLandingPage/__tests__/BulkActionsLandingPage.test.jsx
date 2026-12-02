@@ -9,9 +9,7 @@ import {
   useLocation
 } from 'react-router'
 
-import CollectionSelectionContextProvider from '@/js/providers/CollectionSelectionContextProvider/CollectionSelectionContextProvider'
 import NotificationsContextProvider from '@/js/providers/NotificationsContextProvider/NotificationsContextProvider'
-import useCollectionSelectionContext from '@/js/hooks/useCollectionSelectionContext'
 import useAvailableProviders from '@/js/hooks/useAvailableProviders'
 
 import Notifications from '@/js/components/Notifications/Notifications'
@@ -33,26 +31,6 @@ vi.mock('@/js/utils/downloadBulkUpdateTaskCsv')
 vi.mock('@/js/utils/errorLogger')
 
 useAvailableProviders.mockReturnValue({ providerIds: ['MMT_1', 'MMT_2'] })
-
-// Pre-selects collections by rendering a button that calls the real context's
-// toggleCollectionSelection, mirroring the pattern used by CollectionSelectionBar's tests.
-const PreSelectCollections = () => {
-  const { toggleCollectionSelection } = useCollectionSelectionContext()
-
-  return (
-    <button
-      type="button"
-      onClick={
-        () => {
-          toggleCollectionSelection('C1-TESTPROV', 'TESTPROV')
-          toggleCollectionSelection('C2-TESTPROV', 'TESTPROV')
-        }
-      }
-    >
-      Select collections
-    </button>
-  )
-}
 
 // Surfaces the current URL search string so tests can assert on it without reaching
 // into the router's internals.
@@ -98,17 +76,13 @@ const setup = ({
     <MockedProvider mocks={mocks}>
       <NotificationsContextProvider>
         <Notifications />
-        <CollectionSelectionContextProvider>
-          <PreSelectCollections />
-          <MemoryRouter initialEntries={[initialEntry]}>
-            <LocationProbe />
-            <Routes>
-              <Route path="/:type/bulk-actions" element={<BulkActionsLandingPage />} />
-              <Route path="/:type/bulk-actions/edit" element={<div>Bulk actions edit page</div>} />
-              <Route path="/:type/bulk-actions/:taskId" element={<div>Bulk actions task page</div>} />
-            </Routes>
-          </MemoryRouter>
-        </CollectionSelectionContextProvider>
+        <MemoryRouter initialEntries={[initialEntry]}>
+          <LocationProbe />
+          <Routes>
+            <Route path="/:type/bulk-actions" element={<BulkActionsLandingPage />} />
+            <Route path="/:type/bulk-actions/:taskId" element={<div>Bulk actions task page</div>} />
+          </Routes>
+        </MemoryRouter>
       </NotificationsContextProvider>
     </MockedProvider>
   )
@@ -129,29 +103,6 @@ describe('BulkActionsLandingPage component', () => {
 
     expect(screen.getByText('Bulk Actions History', { selector: '.breadcrumb-item.active' }))
       .toBeInTheDocument()
-  })
-
-  describe('when no collections are selected', () => {
-    test('does not show a selection banner', () => {
-      setup({ mocks: [buildTasksMock('MMT_2', [])] })
-
-      expect(screen.queryByText(/selected from/)).not.toBeInTheDocument()
-      expect(screen.queryByRole('button', { name: 'Continue to Configure Bulk Update' })).not.toBeInTheDocument()
-    })
-  })
-
-  describe('when collections are already selected', () => {
-    test('shows the selection and a way to continue to the edit page', async () => {
-      const { user } = setup({ mocks: [buildTasksMock('MMT_2', [])] })
-
-      await user.click(screen.getByRole('button', { name: 'Select collections' }))
-
-      expect(screen.getByText('2 collections selected from TESTPROV.')).toBeInTheDocument()
-
-      await user.click(screen.getByRole('button', { name: 'Continue to Configure Bulk Update' }))
-
-      expect(await screen.findByText('Bulk actions edit page')).toBeInTheDocument()
-    })
   })
 
   describe('provider selector', () => {

@@ -13,7 +13,6 @@ import Col from 'react-bootstrap/Col'
 import Form from 'react-bootstrap/Form'
 import Row from 'react-bootstrap/Row'
 import Spinner from 'react-bootstrap/Spinner'
-import pluralize from 'pluralize'
 import moment from 'moment'
 
 import Button from '@/js/components/Button/Button'
@@ -27,7 +26,6 @@ import { BULK_ACTIONS_PAGE_SIZE, TASK_STATUS_BADGE_VARIANTS } from '@/js/constan
 import { DATE_FORMAT } from '@/js/constants/dateFormat'
 
 import useAvailableProviders from '@/js/hooks/useAvailableProviders'
-import useCollectionSelectionContext from '@/js/hooks/useCollectionSelectionContext'
 import useDownloadBulkUpdateTaskCsv from '@/js/hooks/useDownloadBulkUpdateTaskCsv'
 
 import {
@@ -365,11 +363,8 @@ const BulkActionsJobHistory = () => {
 /**
  * Renders a BulkActionsLandingPage component.
  *
- * Landing page for "Bulk Actions" under Collections. Shows a banner to continue an active
- * collection selection into the edit page when one exists, plus a job-history table for
- * whichever provider the user picks there. The two use separate provider concepts on
- * purpose -- a user can have an active selection under one provider while browsing
- * another provider's job history.
+ * Landing page for "Bulk Actions" under Collections. Shows a job-history table scoped to
+ * whichever provider the user picks from the dropdown here.
  *
  * @component
  * @example <caption>Render a BulkActionsLandingPage</caption>
@@ -377,35 +372,15 @@ const BulkActionsJobHistory = () => {
  *   <BulkActionsLandingPage />
  * )
  */
-const BulkActionsLandingPage = () => {
-  const { type } = useParams()
-  const { selectedCollections, selectedProvider } = useCollectionSelectionContext()
+const BulkActionsLandingPage = () => (
+  <Page
+    pageType="secondary"
+    header={<BulkActionsLandingPageHeader />}
+  >
+    <p className="text-secondary">View past bulk updates and monitor pending jobs.</p>
 
-  const selectedCount = selectedCollections.length
-
-  return (
-    <Page
-      pageType="secondary"
-      header={<BulkActionsLandingPageHeader />}
-    >
-      <p className="text-secondary">View past bulk updates and monitor pending jobs.</p>
-
-      {
-        selectedCount > 0 && (
-          <Alert variant="info" className="d-flex align-items-center justify-content-between">
-            <span>
-              {`${selectedCount} ${pluralize('collection', selectedCount)} selected from ${selectedProvider}.`}
-            </span>
-            <Button to={`/${type}/bulk-actions/edit`} as={Link} variant="primary">
-              Continue to Configure Bulk Update
-            </Button>
-          </Alert>
-        )
-      }
-
-      <BulkActionsJobHistory />
-    </Page>
-  )
-}
+    <BulkActionsJobHistory />
+  </Page>
+)
 
 export default BulkActionsLandingPage

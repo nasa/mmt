@@ -8,8 +8,10 @@ import useCollectionSelectionContext from '../../hooks/useCollectionSelectionCon
 /**
  * Renders a `CollectionSelectionNavigationGuard` component.
  *
- * Warns the user before navigating away from the collections section while a bulk update
- * collection selection is active, since confirming the navigation clears that selection.
+ * Warns the user before navigating anywhere other than the collections list itself or the
+ * bulk-actions edit page while a selection is active, since confirming the navigation clears
+ * that selection. Staying on the list page (e.g. paginating or changing a filter, which keeps
+ * the same pathname) is exempt so routine browsing there isn't interrupted.
  *
  * @component
  * @example <caption>Renders a `CollectionSelectionNavigationGuard` component</caption>
@@ -21,7 +23,9 @@ const CollectionSelectionNavigationGuard = () => {
   const { clearCollectionSelections, selectedCollections } = useCollectionSelectionContext()
 
   const blocker = useBlocker(({ nextLocation }) => (
-    selectedCollections.length > 0 && !nextLocation.pathname.startsWith('/collections')
+    selectedCollections.length > 0
+    && nextLocation.pathname !== '/collections'
+    && nextLocation.pathname !== '/collections/bulk-actions/edit'
   ))
 
   return (

@@ -25,7 +25,9 @@ const CollectionsPage = () => (
     <MockSelector />
     <CollectionSelectionNavigationGuard />
     <Link to="/variables">Go to variables</Link>
-    <Link to="/collections/bulk-actions/configure">Continue to bulk actions</Link>
+    <Link to="/collections/bulk-actions/edit">Continue to bulk actions edit</Link>
+    <Link to="/collections/bulk-actions">Go to bulk actions landing page</Link>
+    <Link to="/collections?page=2">Go to page 2</Link>
   </>
 )
 
@@ -38,8 +40,12 @@ const setup = () => {
       Component: CollectionsPage
     },
     {
-      path: '/collections/bulk-actions/configure',
-      Component: () => <div>Bulk actions configure page</div>
+      path: '/collections/bulk-actions/edit',
+      Component: () => <div>Bulk actions edit page</div>
+    },
+    {
+      path: '/collections/bulk-actions',
+      Component: () => <div>Bulk actions landing page</div>
     },
     {
       path: '/variables',
@@ -66,14 +72,36 @@ describe('CollectionSelectionNavigationGuard component', () => {
     expect(screen.queryByText('Leave Collections?')).not.toBeInTheDocument()
   })
 
-  test('does not block navigation to another collections sub-route', async () => {
+  test('does not block navigation to the bulk-actions edit page', async () => {
     const { user } = setup()
 
     await user.click(screen.getByRole('button', { name: 'Select collection' }))
-    await user.click(screen.getByRole('link', { name: 'Continue to bulk actions' }))
+    await user.click(screen.getByRole('link', { name: 'Continue to bulk actions edit' }))
 
-    expect(await screen.findByText('Bulk actions configure page')).toBeInTheDocument()
+    expect(await screen.findByText('Bulk actions edit page')).toBeInTheDocument()
     expect(screen.queryByText('Leave Collections?')).not.toBeInTheDocument()
+  })
+
+  test('does not block staying on the collections list page itself (e.g. pagination)', async () => {
+    const { user } = setup()
+
+    await user.click(screen.getByRole('button', { name: 'Select collection' }))
+    await user.click(screen.getByRole('link', { name: 'Go to page 2' }))
+
+    expect(screen.queryByText('Leave Collections?')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Select collection' })).toBeInTheDocument()
+  })
+
+  // Regression check: every other /collections/* sub-route used to be exempt too, which let
+  // a selection be silently dropped by navigating to, say, the bulk-actions landing page.
+  test('blocks navigation to another collections sub-route, like the bulk-actions landing page', async () => {
+    const { user } = setup()
+
+    await user.click(screen.getByRole('button', { name: 'Select collection' }))
+    await user.click(screen.getByRole('link', { name: 'Go to bulk actions landing page' }))
+
+    expect(await screen.findByText('Leave Collections?')).toBeInTheDocument()
+    expect(screen.queryByText('Bulk actions landing page')).not.toBeInTheDocument()
   })
 
   describe('when a collection is selected and the user navigates away from collections', () => {
