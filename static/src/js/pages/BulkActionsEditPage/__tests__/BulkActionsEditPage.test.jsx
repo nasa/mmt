@@ -1,6 +1,8 @@
 import React from 'react'
 import { MockedProvider } from '@apollo/client/testing'
 import {
+  act,
+  fireEvent,
   render,
   screen,
   waitFor,
@@ -367,6 +369,54 @@ const getCollectionsDetailedKeywordsScienceLossDelayedMock = {
   delay: 50
 }
 
+const getCollectionsDetailedKeywordsScienceLossNeverResolvesMock = {
+  ...getCollectionsDetailedKeywordsScienceLossMock,
+  // Longer than any fake-timer advance a test using this mock makes, so the check stays
+  // "in flight" for the whole test -- used to observe the Still Checking/long-wait states,
+  // which only matter while the check hasn't resolved yet.
+  delay: 60000
+}
+
+const getCollectionsDetailedKeywordsTwoLossesSameCollectionMock = {
+  request: {
+    query: GET_COLLECTIONS_DETAILED_KEYWORDS,
+    variables: {
+      params: {
+        conceptId: ['C1-TESTPROV'],
+        limit: 1
+      }
+    }
+  },
+  result: {
+    data: {
+      collections: {
+        items: [
+          {
+            conceptId: 'C1-TESTPROV',
+            shortName: 'ShortName1',
+            version: '1',
+            scienceKeywords: [
+              {
+                category: 'EARTH SCIENCE',
+                topic: 'ATMOSPHERE',
+                term: 'CLOUDS',
+                detailedVariable: 'Cloud Base Height'
+              },
+              {
+                category: 'EARTH SCIENCE',
+                topic: 'OCEANS',
+                term: 'OCEAN TEMPERATURE',
+                detailedVariable: 'Sea Surface Temperature'
+              }
+            ],
+            locationKeywords: []
+          }
+        ]
+      }
+    }
+  }
+}
+
 const getCollectionsDetailedKeywordsLocationLossMock = {
   request: {
     query: GET_COLLECTIONS_DETAILED_KEYWORDS,
@@ -413,7 +463,7 @@ const getCollectionsDetailedKeywordsErrorMock = {
   error: new Error('An error occurred')
 }
 
-// For the "Remove N collections and submit" scenario -- two collections selected, only
+// For the "Exclude N collections and submit" scenario -- two collections selected, only
 // one (C1) has a value that would be lost.
 const getCollectionsTwoMock = {
   request: {
@@ -563,6 +613,11 @@ const createBulkUpdateScienceClearAllRemoveFilteredMock = {
   }
 }
 
+const createBulkUpdateScienceClearAllRemoveFilteredErrorMock = {
+  request: createBulkUpdateScienceClearAllRemoveFilteredMock.request,
+  error: new Error('An error occurred')
+}
+
 const createBulkUpdateLocationFindAndRemoveMock = {
   request: {
     query: CREATE_BULK_UPDATE_COLLECTION_TASK,
@@ -600,7 +655,7 @@ const PreSelectCollection = () => {
 }
 
 // A second selectable collection, for tests that need more than one selected collection
-// (e.g. the detailed-keyword pre-submit check's "Remove N collections and submit" action,
+// (e.g. the detailed-keyword pre-submit check's "Exclude N collections and submit" action,
 // which only excludes the affected ones rather than the whole selection).
 const PreSelectSecondCollection = () => {
   const { toggleCollectionSelection } = useCollectionSelectionContext()
@@ -2526,7 +2581,65 @@ describe('BulkActionsEditPage component', () => {
       )).toBeInTheDocument()
     })
 
-    test('Copy list copies a tab-separated line per lost value, including the conceptId', async () => {
+    test('escalates the Submit button text, then shows a long-selection hint, the longer the check runs', async () => {
+      const { user } = setup({
+        mocks: [getCollectionsMock, getCollectionsDetailedKeywordsScienceLossNeverResolvesMock]
+      })
+
+      await user.click(screen.getByRole('button', { name: 'Select collection' }))
+      await selectScienceClearAll(user)
+
+      vi.useFakeTimers()
+
+      try {
+        fireEvent.click(screen.getByRole('button', { name: 'Submit Bulk Action' }))
+
+        expect(screen.getByRole('button', { name: 'Checking collections…' })).toBeInTheDocument()
+        expect(screen.queryByText(/can take longer for large selections/)).not.toBeInTheDocument()
+
+        await act(() => vi.advanceTimersByTimeAsync(5000))
+
+        expect(screen.getByRole('button', { name: 'Still Checking…' })).toBeInTheDocument()
+        expect(screen.queryByText(/can take longer for large selections/)).not.toBeInTheDocument()
+
+        await act(() => vi.advanceTimersByTimeAsync(5000))
+
+        expect(screen.getByRole('button', { name: 'Still Checking…' })).toBeInTheDocument()
+        expect(screen.getByText(
+          'This step can take longer for large selections…'
+        )).toBeInTheDocument()
+      } finally {
+        vi.useRealTimers()
+      }
+    })
+
+    test('lists a collection with more than one lost keyword in a single row', async () => {
+      const { user } = setup({
+        mocks: [getCollectionsMock, getCollectionsDetailedKeywordsTwoLossesSameCollectionMock]
+      })
+
+      await user.click(screen.getByRole('button', { name: 'Select collection' }))
+      await selectScienceClearAll(user)
+
+      await user.click(screen.getByRole('button', { name: 'Submit Bulk Action' }))
+
+      const dialog = await screen.findByRole('dialog')
+
+      expect(within(dialog).getByText(
+        'EARTH SCIENCE > ATMOSPHERE > CLOUDS > DetailedVariable: Cloud Base Height'
+      )).toBeInTheDocument()
+
+      expect(within(dialog).getByText(
+        'EARTH SCIENCE > OCEANS > OCEAN TEMPERATURE > DetailedVariable: Sea Surface Temperature'
+      )).toBeInTheDocument()
+
+      // Header row + exactly one data row -- both lost keywords belong to the same
+      // collection, so they appear in one row's Keyword Path cell, not two separate rows.
+      expect(within(dialog).getAllByRole('row')).toHaveLength(2)
+      expect(within(dialog).getAllByText('ShortName1')).toHaveLength(1)
+    })
+
+    test('Copy list copies a tab-separated conceptId/shortName line per lost value', async () => {
       const { user } = setup({
         mocks: [getCollectionsMock, getCollectionsDetailedKeywordsScienceLossMock]
       })
@@ -2544,8 +2657,8 @@ describe('BulkActionsEditPage component', () => {
 
       expect(await navigator.clipboard.readText()).toBe(
         [
-          'Concept ID\tShort Name\tVersion\tKeyword Path',
-          'C1-TESTPROV\tShortName1\t1\tEARTH SCIENCE > ATMOSPHERE > CLOUDS > DetailedVariable: Cloud Base Height'
+          'Concept ID\tShort Name',
+          'C1-TESTPROV\tShortName1'
         ].join('\n')
       )
 
@@ -2572,7 +2685,7 @@ describe('BulkActionsEditPage component', () => {
       expect(within(dialog).getByRole('button', { name: 'Copy Copy list' })).toBeInTheDocument()
     })
 
-    test('words the count sentence differently for Find and Remove', async () => {
+    test('runs the check for Find and Remove on Location Keywords too', async () => {
       const { user } = setup({
         mocks: [
           getCollectionsMock,
@@ -2595,7 +2708,7 @@ describe('BulkActionsEditPage component', () => {
       const dialog = await screen.findByRole('dialog')
 
       expect(within(dialog).getByText(
-        '1 of 1 selected collections have DetailedLocation values on a keyword this update will remove, which will delete them too.'
+        '1 of 1 selected collections have DetailedLocation values that this update will permanently remove.'
       )).toBeInTheDocument()
 
       await user.click(within(dialog).getByRole('button', { name: 'Submit Anyway' }))
@@ -2665,7 +2778,7 @@ describe('BulkActionsEditPage component', () => {
       expect(screen.getByText('BU-4450')).toBeInTheDocument()
     })
 
-    test('disables "Remove and submit" when every selected collection is affected, since CMR rejects an empty conceptIds list', async () => {
+    test('leaves off "Exclude and submit" when every selected collection is affected, since CMR rejects an empty conceptIds list', async () => {
       const { user } = setup({
         mocks: [getCollectionsMock, getCollectionsDetailedKeywordsScienceLossMock]
       })
@@ -2677,10 +2790,8 @@ describe('BulkActionsEditPage component', () => {
 
       const dialog = await screen.findByRole('dialog')
 
-      expect(within(dialog).getByRole('button', { name: 'Remove 1 collection and submit' })).toBeDisabled()
-      expect(within(dialog).getByText(
-        'Every selected collection is affected, so removing them all would leave none to submit.'
-      )).toBeInTheDocument()
+      expect(within(dialog).queryByRole('button', { name: /collection.*and submit/ })).not.toBeInTheDocument()
+      expect(within(dialog).getByRole('button', { name: 'Submit Anyway' })).toBeInTheDocument()
     })
 
     test('Back closes the review modal without submitting', async () => {
@@ -2702,7 +2813,7 @@ describe('BulkActionsEditPage component', () => {
       expect(screen.getByRole('button', { name: 'Submit Bulk Action' })).not.toBeDisabled()
     })
 
-    test('Remove N collection(s) and submit excludes the affected collection, deselects it, and submits the rest', async () => {
+    test('Exclude N collection(s) and submit excludes the affected collection, deselects it, and submits the rest', async () => {
       const { user } = setup({
         mocks: [
           getCollectionsTwoMock,
@@ -2723,11 +2834,38 @@ describe('BulkActionsEditPage component', () => {
         '1 of 2 selected collections have DetailedVariable values that this update will permanently remove.'
       )).toBeInTheDocument()
 
-      await user.click(within(dialog).getByRole('button', { name: 'Remove 1 collection and submit' }))
+      await user.click(within(dialog).getByRole('button', { name: 'Exclude 1 collection and submit' }))
 
       expect(await screen.findByText('Bulk Update Submitted')).toBeInTheDocument()
       expect(screen.getByText('BU-4451')).toBeInTheDocument()
       expect(screen.getByTestId('selection-count')).toHaveTextContent('1')
+    })
+
+    // Regression check: deselecting the excluded collection used to happen before the
+    // mutation ran, so a failed submission silently dropped it from the selection with no
+    // way back. It should only be deselected once the submission actually succeeds.
+    test('Exclude N collection(s) and submit keeps the excluded collection selected if the submission fails', async () => {
+      const { user } = setup({
+        mocks: [
+          getCollectionsTwoMock,
+          getCollectionsDetailedKeywordsTwoMock,
+          createBulkUpdateScienceClearAllRemoveFilteredErrorMock
+        ]
+      })
+
+      await user.click(screen.getByRole('button', { name: 'Select collection' }))
+      await user.click(screen.getByRole('button', { name: 'Select second collection' }))
+      await selectScienceClearAll(user)
+
+      await user.click(screen.getByRole('button', { name: 'Submit Bulk Action' }))
+
+      const dialog = await screen.findByRole('dialog')
+
+      await user.click(within(dialog).getByRole('button', { name: 'Exclude 1 collection and submit' }))
+
+      expect(await screen.findByText('Error submitting bulk update')).toBeInTheDocument()
+      expect(screen.queryByText('Bulk Update Submitted')).not.toBeInTheDocument()
+      expect(screen.getByTestId('selection-count')).toHaveTextContent('2')
     })
 
     test('shows an error modal offering only Back when the check itself fails', async () => {

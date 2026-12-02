@@ -132,9 +132,30 @@ const BulkActionsEditPage = () => {
   const [showSubmittedModal, setShowSubmittedModal] = useState(false)
 
   const [checking, setChecking] = useState(false)
+  const [isStillChecking, setIsStillChecking] = useState(false)
+  const [showsLongCheckHint, setShowsLongCheckHint] = useState(false)
   const [checkFailed, setCheckFailed] = useState(false)
   const [keywordLosses, setKeywordLosses] = useState(null)
   const [showReviewModal, setShowReviewModal] = useState(false)
+
+  // The pre-submit check's two duration thresholds -- "Still Checking…" at 5s, and the
+  // muted "large selections" hint at 10s, both reset once the check finishes.
+  useEffect(() => {
+    if (!checking) {
+      setIsStillChecking(false)
+      setShowsLongCheckHint(false)
+
+      return undefined
+    }
+
+    const stillCheckingTimeout = setTimeout(() => setIsStillChecking(true), 5000)
+    const longCheckHintTimeout = setTimeout(() => setShowsLongCheckHint(true), 10000)
+
+    return () => {
+      clearTimeout(stillCheckingTimeout)
+      clearTimeout(longCheckHintTimeout)
+    }
+  }, [checking])
 
   // Read in the Undo action's onClick instead of closed over, so it reflects whatever
   // selection exists by the time the user clicks Undo rather than the one at remove time.
@@ -385,12 +406,17 @@ const BulkActionsEditPage = () => {
     updateValue: getEffectiveUpdateValue()
   })
 
-  const handleSubmit = (variables) => {
+  // OnSuccess runs only once the mutation actually completes -- e.g. deselecting the
+  // collections a "remove and submit" excluded, so a failed submission leaves the whole
+  // original selection intact to retry rather than silently dropping part of it.
+  const handleSubmit = (variables, onSuccess) => {
     createBulkUpdateCollectionTaskMutation({
       variables,
       onCompleted: (mutationData) => {
         const { createBulkUpdateCollectionTask } = mutationData
         const { taskId: newTaskId } = createBulkUpdateCollectionTask
+
+        onSuccess?.()
 
         setTaskId(newTaskId)
         setSubmittedProviderId(variables.providerId)
@@ -500,11 +526,13 @@ const BulkActionsEditPage = () => {
     )
 
     setShowReviewModal(false)
-    deselectCollections(affectedConceptIds)
-    handleSubmit({
-      ...checkedSubmissionRef.current,
-      conceptIds: remainingConceptIds
-    })
+    handleSubmit(
+      {
+        ...checkedSubmissionRef.current,
+        conceptIds: remainingConceptIds
+      },
+      () => deselectCollections(affectedConceptIds)
+    )
   }
 
   const handleCloseSubmittedModal = () => {
@@ -539,6 +567,12 @@ const BulkActionsEditPage = () => {
   // query and crash, so redirect instead of letting that happen.
   if (!isBulkUpdateSupportedForConceptType(conceptType)) {
     return <Navigate to="/404" replace />
+  }
+
+  let checkingLoadingText = 'Submitting…'
+
+  if (checking) {
+    checkingLoadingText = isStillChecking ? 'Still Checking…' : 'Checking collections…'
   }
 
   return (
@@ -717,24 +751,33 @@ const BulkActionsEditPage = () => {
 
       {
         updateField && updateType && (
-          <div className="d-flex justify-content-end mb-4">
-            <Button
-              className="me-2"
-              disabled={submitting || checking}
-              onClick={handleCancel}
-              variant="secondary"
-            >
-              Cancel
-            </Button>
-            <Button
-              disabled={!canSubmit || submitting || checking}
-              loading={submitting || checking}
-              loadingText={checking ? 'Checking collections…' : 'Submitting…'}
-              onClick={handleSubmitClick}
-              variant="primary"
-            >
-              Submit Bulk Action
-            </Button>
+          <div className="mb-4">
+            {
+              checking && showsLongCheckHint && (
+                <p className="text-muted small text-end mb-2">
+                  This step can take longer for large selections…
+                </p>
+              )
+            }
+            <div className="d-flex justify-content-end">
+              <Button
+                className="me-2"
+                disabled={submitting || checking}
+                onClick={handleCancel}
+                variant="secondary"
+              >
+                Cancel
+              </Button>
+              <Button
+                disabled={!canSubmit || submitting || checking}
+                loading={submitting || checking}
+                loadingText={checkingLoadingText}
+                onClick={handleSubmitClick}
+                variant="primary"
+              >
+                Submit Bulk Action
+              </Button>
+            </div>
           </div>
         )
       }
@@ -764,7 +807,6 @@ const BulkActionsEditPage = () => {
         show={showReviewModal || checkFailed}
         status={checkFailed ? 'error' : 'results'}
         detailedKey={getDetailedKeywordFieldConfig(updateField)?.detailedKey}
-        updateType={updateType}
         totalSelectedCount={selectedCollections.length}
         losses={keywordLosses || []}
         onBack={handleReviewModalBack}
