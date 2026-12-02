@@ -276,9 +276,9 @@ describe('BulkActionsDetailedKeywordReviewModal', () => {
       })
 
       test('shows a failure message when the clipboard write rejects', async () => {
-        vi.spyOn(navigator.clipboard, 'writeText').mockRejectedValueOnce(new Error('Permission denied'))
-
         const { user } = setup()
+
+        vi.spyOn(navigator.clipboard, 'writeText').mockRejectedValueOnce(new Error('Permission denied'))
 
         await user.click(screen.getByRole('button', { name: 'Copy Copy list' }))
 

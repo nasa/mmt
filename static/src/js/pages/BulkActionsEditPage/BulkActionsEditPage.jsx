@@ -478,11 +478,21 @@ const BulkActionsEditPage = () => {
       return
     }
 
+    // Captured here, not just once losses are found -- nothing on this page is disabled
+    // while the check is in flight, so Target Field could change before it resolves. The
+    // review modal (both its results and error bodies) reads the field back from this ref,
+    // not live updateField, so what it shows always matches what was actually checked.
+    checkedSubmissionRef.current = submissionVariables
+
     setChecking(true)
     setCheckFailed(false)
 
     try {
       const collections = await fetchCollectionsForKeywordCheck(selectedCollections)
+
+      // If this page was unmounted while the (async) check was in flight, neither a direct
+      // submit nor opening the review modal should happen for a page the user has left.
+      if (isUnmountedRef.current) return
 
       const losses = findDetailedKeywordLosses(collections, {
         conceptType,
@@ -497,7 +507,6 @@ const BulkActionsEditPage = () => {
         return
       }
 
-      checkedSubmissionRef.current = submissionVariables
       setKeywordLosses(losses)
       setShowReviewModal(true)
     } catch (error) {
@@ -574,6 +583,16 @@ const BulkActionsEditPage = () => {
   if (checking) {
     checkingLoadingText = isStillChecking ? 'Still Checking…' : 'Checking collections…'
   }
+
+  // Reads the field/selection size actually checked (frozen in checkedSubmissionRef when
+  // the check started), not live updateField/selectedCollections -- either could change
+  // while the check was in flight, since nothing on this page is disabled during it.
+  const checkedDetailedKey = getDetailedKeywordFieldConfig(
+    checkedSubmissionRef.current?.updateField
+  )?.detailedKey
+  const checkedTotalSelectedCount = (
+    checkedSubmissionRef.current?.conceptIds?.length ?? selectedCollections.length
+  )
 
   return (
     <Page
@@ -806,8 +825,8 @@ const BulkActionsEditPage = () => {
       <BulkActionsDetailedKeywordReviewModal
         show={showReviewModal || checkFailed}
         status={checkFailed ? 'error' : 'results'}
-        detailedKey={getDetailedKeywordFieldConfig(updateField)?.detailedKey}
-        totalSelectedCount={selectedCollections.length}
+        detailedKey={checkedDetailedKey}
+        totalSelectedCount={checkedTotalSelectedCount}
         losses={keywordLosses || []}
         onBack={handleReviewModalBack}
         onSubmitAnyway={handleReviewModalSubmitAnyway}

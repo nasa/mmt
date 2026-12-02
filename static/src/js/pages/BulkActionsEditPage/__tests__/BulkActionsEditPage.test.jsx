@@ -295,6 +295,40 @@ const createBulkUpdateMultipleEntriesMock = {
 // locationKeywords for whichever collections are selected, ahead of the actual bulk-update
 // mutation, so the page can warn if an existing DetailedVariable/DetailedLocation value
 // would be lost. Only one collection is selected for most of these.
+const getCollectionsDetailedKeywordsNoLossDelayedMock = {
+  request: {
+    query: GET_COLLECTIONS_DETAILED_KEYWORDS,
+    variables: {
+      params: {
+        conceptId: ['C1-TESTPROV'],
+        limit: 1
+      }
+    }
+  },
+  delay: 50,
+  result: {
+    data: {
+      collections: {
+        items: [
+          {
+            conceptId: 'C1-TESTPROV',
+            shortName: 'ShortName1',
+            version: '1',
+            scienceKeywords: [
+              {
+                category: 'EARTH SCIENCE',
+                topic: 'ATMOSPHERE',
+                term: 'CLOUDS'
+              }
+            ],
+            locationKeywords: []
+          }
+        ]
+      }
+    }
+  }
+}
+
 const getCollectionsDetailedKeywordsNoLossMock = {
   request: {
     query: GET_COLLECTIONS_DETAILED_KEYWORDS,
@@ -559,6 +593,13 @@ const getCollectionsDetailedKeywordsTwoMock = {
   }
 }
 
+const getCollectionsDetailedKeywordsTwoDelayedMock = {
+  ...getCollectionsDetailedKeywordsTwoMock,
+  // Keeps the check pending long enough to remove a collection from the selection while
+  // it's in flight.
+  delay: 50
+}
+
 const createBulkUpdateScienceClearAllMock = {
   request: {
     query: CREATE_BULK_UPDATE_COLLECTION_TASK,
@@ -734,7 +775,7 @@ const setup = ({
 } = {}) => {
   const user = userEvent.setup()
 
-  render(
+  const { unmount } = render(
     <MockedProvider mocks={mocks}>
       <NotificationsContextProvider>
         <CollectionSelectionContextProvider>
@@ -748,7 +789,10 @@ const setup = ({
     </MockedProvider>
   )
 
-  return { user }
+  return {
+    user,
+    unmount
+  }
 }
 
 const selectFieldAndType = async (user) => {
@@ -2578,6 +2622,98 @@ describe('BulkActionsEditPage component', () => {
       expect(within(dialog).getByText('ShortName1')).toBeInTheDocument()
       expect(within(dialog).getByText(
         'EARTH SCIENCE > ATMOSPHERE > CLOUDS > DetailedVariable: Cloud Base Height'
+      )).toBeInTheDocument()
+    })
+
+    // Regression check: nothing on this page is disabled while the check is in flight, so
+    // the user can change Target Field before it resolves. The modal must still report the
+    // field actually checked, not whatever the form has moved on to by the time it shows.
+    test('reports the field actually checked, not a Target Field change made while the check was still running', async () => {
+      const { user } = setup({
+        mocks: [getCollectionsMock, getCollectionsDetailedKeywordsScienceLossDelayedMock]
+      })
+
+      await user.click(screen.getByRole('button', { name: 'Select collection' }))
+      await selectScienceClearAll(user)
+
+      await user.click(screen.getByRole('button', { name: 'Submit Bulk Action' }))
+
+      expect(screen.getByRole('button', { name: 'Checking collections…' })).toBeDisabled()
+
+      await user.selectOptions(screen.getByLabelText('Target Field'), 'LOCATION_KEYWORDS')
+
+      const dialog = await screen.findByRole('dialog')
+
+      expect(within(dialog).getByText(
+        '1 of 1 selected collections have DetailedVariable values that this update will permanently remove.'
+      )).toBeInTheDocument()
+
+      expect(within(dialog).queryByText(/DetailedLocation/)).not.toBeInTheDocument()
+    })
+
+    // Regression check: if this page unmounts while the check is still in flight (e.g. some
+    // exit path the navigation guard doesn't cover), the check resolving afterward must not
+    // go on to submit a bulk update for a page the user has already left.
+    test('does not submit after the page unmounts while the check is still in flight', async () => {
+      const { user, unmount } = setup({
+        mocks: [getCollectionsMock, getCollectionsDetailedKeywordsNoLossDelayedMock]
+      })
+
+      await user.click(screen.getByRole('button', { name: 'Select collection' }))
+      await selectScienceClearAll(user)
+
+      await user.click(screen.getByRole('button', { name: 'Submit Bulk Action' }))
+
+      expect(screen.getByRole('button', { name: 'Checking collections…' })).toBeDisabled()
+
+      unmount()
+
+      // Longer than the mock's delay -- if the (unguarded) check went on to call
+      // handleSubmit, this is enough time for the mutation to attempt and fail (no
+      // CREATE_BULK_UPDATE_COLLECTION_TASK mock was provided for it to match), which would
+      // reach its onError and call errorLogger.
+      await new Promise((resolve) => { setTimeout(resolve, 100) })
+
+      expect(errorLogger).not.toHaveBeenCalledWith(
+        expect.anything(),
+        'Bulk Actions Edit Page: createBulkUpdateCollectionTask Mutation'
+      )
+    })
+
+    // Regression check: same race as above, but for the selection itself -- removing a
+    // collection while the check is in flight must not shrink the "X of Y" total the modal
+    // reports, since Y describes what was actually checked, not the live selection.
+    test('reports the selection size actually checked, not a Remove made while the check was still running', async () => {
+      const { user } = setup({
+        mocks: [
+          getCollectionsMock,
+          getCollectionsTwoMock,
+          getCollectionsDetailedKeywordsTwoDelayedMock
+        ]
+      })
+
+      await user.click(screen.getByRole('button', { name: 'Select collection' }))
+      await user.click(screen.getByRole('button', { name: 'Select second collection' }))
+      await screen.findByText('ShortName2')
+
+      await selectScienceClearAll(user)
+
+      await user.click(screen.getByRole('button', { name: 'Submit Bulk Action' }))
+
+      expect(screen.getByRole('button', { name: 'Checking collections…' })).toBeDisabled()
+
+      const secondCollectionRow = screen.getAllByRole('row')
+        .find((row) => row.textContent.includes('ShortName2'))
+
+      await user.click(within(secondCollectionRow).getByRole('button', { name: 'Remove' }))
+
+      expect(await screen.findByText('You are configuring an update for 1 collection(s).'))
+        .toBeInTheDocument()
+
+      const dialog = await screen.findByRole('dialog')
+
+      expect(within(dialog).getByText(
+        '1 of 2 selected collections have DetailedVariable values that this update will permanently remove.'
       )).toBeInTheDocument()
     })
 
