@@ -14,5 +14,3 @@ export const GET_BULK_UPDATE_COLLECTION_TASKS = gql`
     }
   }
 `
-
-// Example variables: { params: { providerId: 'MMT_2' } }
