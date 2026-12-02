@@ -28,6 +28,7 @@ const CollectionsPage = () => (
     <Link to="/collections/bulk-actions/edit">Continue to bulk actions edit</Link>
     <Link to="/collections/bulk-actions">Go to bulk actions landing page</Link>
     <Link to="/collections?page=2">Go to page 2</Link>
+    <Link to="/collections/">Go to collections with a trailing slash</Link>
   </>
 )
 
@@ -87,6 +88,16 @@ describe('CollectionSelectionNavigationGuard component', () => {
 
     await user.click(screen.getByRole('button', { name: 'Select collection' }))
     await user.click(screen.getByRole('link', { name: 'Go to page 2' }))
+
+    expect(screen.queryByText('Leave Collections?')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Select collection' })).toBeInTheDocument()
+  })
+
+  test('does not block a trailing-slash variant of the list page path', async () => {
+    const { user } = setup()
+
+    await user.click(screen.getByRole('button', { name: 'Select collection' }))
+    await user.click(screen.getByRole('link', { name: 'Go to collections with a trailing slash' }))
 
     expect(screen.queryByText('Leave Collections?')).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Select collection' })).toBeInTheDocument()

@@ -65,6 +65,7 @@ const PrimaryNavigationLink = ({
         <NavLink
           to={to}
           state={state}
+          aria-current={isActive ? 'page' : false}
           className={
             () => classNames([
               'primary-navigation-link__link nav-link w-100 d-flex align-items-center justify-content-between py-1 px-2 ms-2 border-start border-2 rounded-0',

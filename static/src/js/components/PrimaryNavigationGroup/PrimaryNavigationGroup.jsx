@@ -74,7 +74,9 @@ const PrimaryNavigationGroup = ({
   if (visible !== undefined && !visible) return null
 
   const activeChildTo = childItems
-    .filter(({ to: childTo }) => isPathActive(location.pathname, childTo))
+    .filter(({ to: childTo, visible: childVisible }) => (
+      childVisible !== false && isPathActive(location.pathname, childTo)
+    ))
     .reduce((longestTo, { to: childTo }) => (
       !longestTo || childTo.length > longestTo.length ? childTo : longestTo
     ), null)

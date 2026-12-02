@@ -290,6 +290,35 @@ describe('PrimaryNavigationGroup', () => {
     })
   })
 
+  describe('when the most specific matching child is hidden (visible: false)', () => {
+    test('falls back to the longest matching visible child instead of leaving everything inactive', () => {
+      setup({
+        overrideInitialEntries: ['/collections/bulk-actions/123'],
+        overrideProps: {
+          childItems: [
+            {
+              title: 'All Collections',
+              to: '/collections'
+            },
+            {
+              title: 'Bulk Actions',
+              to: '/collections/bulk-actions',
+              visible: false
+            }
+          ]
+        }
+      })
+
+      expect(PrimaryNavigationLink).toHaveBeenCalledWith(
+        expect.objectContaining({
+          title: 'All Collections',
+          isActive: true
+        }),
+        {}
+      )
+    })
+  })
+
   describe('when a version is defined', () => {
     test('renders the version', async () => {
       setup({

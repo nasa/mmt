@@ -22,11 +22,17 @@ import useCollectionSelectionContext from '../../hooks/useCollectionSelectionCon
 const CollectionSelectionNavigationGuard = () => {
   const { clearCollectionSelections, selectedCollections } = useCollectionSelectionContext()
 
-  const blocker = useBlocker(({ nextLocation }) => (
-    selectedCollections.length > 0
-    && nextLocation.pathname !== '/collections'
-    && nextLocation.pathname !== '/collections/bulk-actions/edit'
-  ))
+  const blocker = useBlocker(({ nextLocation }) => {
+    // Strips any trailing slash so e.g. '/collections/' (same page, different URL shape) is
+    // still recognized as the list page rather than tripping the warning.
+    const pathname = nextLocation.pathname.replace(/\/+$/, '')
+
+    return (
+      selectedCollections.length > 0
+      && pathname !== '/collections'
+      && pathname !== '/collections/bulk-actions/edit'
+    )
+  })
 
   return (
     <CustomModal
