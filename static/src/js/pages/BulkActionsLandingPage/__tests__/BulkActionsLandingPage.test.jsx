@@ -128,6 +128,16 @@ describe('BulkActionsLandingPage component', () => {
 
       expect(screen.getByTestId('location-search')).toHaveTextContent('?providerId=MMT_1')
     })
+
+    test('clears providerId from the URL when selecting "No Provider Selected"', async () => {
+      const { user } = setup({ mocks: [buildTasksMock('MMT_2', [])] })
+
+      const select = screen.getByRole('combobox', { name: 'Select a Provider' })
+      await user.selectOptions(select, '')
+
+      expect(screen.getByTestId('location-search').textContent).toBe('')
+      expect(select).toHaveValue('')
+    })
   })
 
   describe('when there is no providerId in the URL', () => {
@@ -262,6 +272,30 @@ describe('BulkActionsLandingPage component', () => {
         expect(screen.getByRole('link', { name: 'BU-1001' })).toBeInTheDocument()
         expect(screen.queryByRole('link', { name: 'BU-1027' })).not.toBeInTheDocument()
       })
+
+      test('clamps back to the last valid page when switching to a provider with fewer jobs', async () => {
+        const indices = Array.from({ length: 27 }, (_, index) => index + 1)
+        const items = indices.map((index) => buildTaskSummary(index, {
+          createdAt: `2024-01-${String(index).padStart(2, '0')}T00:00:00.000Z`
+        }))
+
+        const { user } = setup({
+          mocks: [
+            buildTasksMock('MMT_2', items),
+            buildTasksMock('MMT_1', [buildTaskSummary(1)])
+          ]
+        })
+
+        await screen.findByRole('link', { name: 'BU-1027' })
+        await user.click(screen.getByRole('button', { name: 'Goto Next Page' }))
+        await screen.findByRole('link', { name: 'BU-1002' })
+
+        const select = screen.getByRole('combobox', { name: 'Select a Provider' })
+        await user.selectOptions(select, 'MMT_1')
+
+        expect(await screen.findByRole('link', { name: 'BU-1001' })).toBeInTheDocument()
+        expect(screen.queryByRole('link', { name: 'BU-1002' })).not.toBeInTheDocument()
+      })
     })
 
     describe('CSV Report', () => {
@@ -308,6 +342,35 @@ describe('BulkActionsLandingPage component', () => {
         const [{ task }] = downloadBulkUpdateTaskCsv.mock.calls[0]
 
         expect(task.taskId).toBe('BU-1001')
+      })
+
+      test('shows a notification when the lazy task-detail fetch itself errors', async () => {
+        const taskDetailErrorMock = {
+          request: {
+            query: GET_BULK_UPDATE_COLLECTION_TASK,
+            variables: {
+              params: {
+                providerId: 'MMT_2',
+                taskId: 'BU-1001'
+              }
+            }
+          },
+          error: new Error('An error occurred')
+        }
+
+        const mocks = [
+          buildTasksMock('MMT_2', [buildTaskSummary(1)]),
+          taskDetailErrorMock
+        ]
+
+        const { user } = setup({ mocks })
+
+        const csvButton = await screen.findByRole('button', { name: 'CSV Report' })
+        await user.click(csvButton)
+
+        expect(await screen.findByText('Error downloading CSV report')).toBeInTheDocument()
+        expect(downloadBulkUpdateTaskCsv).not.toHaveBeenCalled()
+        expect(screen.getByRole('button', { name: 'CSV Report' })).toBeEnabled()
       })
 
       test('shows a notification and re-enables the button when the download fails', async () => {
