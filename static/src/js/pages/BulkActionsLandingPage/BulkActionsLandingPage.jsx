@@ -1,13 +1,58 @@
-import React from 'react'
-import { Link, useParams } from 'react-router'
+import React, { useEffect, useState } from 'react'
+import PropTypes from 'prop-types'
+import {
+  Link,
+  useParams,
+  useSearchParams
+} from 'react-router'
+import { useLazyQuery, useQuery } from '@apollo/client'
 import Alert from 'react-bootstrap/Alert'
-import pluralize from 'pluralize'
+import Badge from 'react-bootstrap/Badge'
+import Card from 'react-bootstrap/Card'
+import Col from 'react-bootstrap/Col'
+import Form from 'react-bootstrap/Form'
+import Row from 'react-bootstrap/Row'
+import Spinner from 'react-bootstrap/Spinner'
+import moment from 'moment'
 
 import Button from '@/js/components/Button/Button'
+import ControlledPaginatedContent from '@/js/components/ControlledPaginatedContent/ControlledPaginatedContent'
+import For from '@/js/components/For/For'
 import Page from '@/js/components/Page/Page'
 import PageHeader from '@/js/components/PageHeader/PageHeader'
+import Table from '@/js/components/Table/Table'
 
-import useCollectionSelectionContext from '@/js/hooks/useCollectionSelectionContext'
+import { BULK_ACTIONS_PAGE_SIZE, TASK_STATUS_BADGE_VARIANTS } from '@/js/constants/bulkActions'
+import { DATE_FORMAT } from '@/js/constants/dateFormat'
+
+import useAvailableProviders from '@/js/hooks/useAvailableProviders'
+import useDownloadBulkUpdateTaskCsv from '@/js/hooks/useDownloadBulkUpdateTaskCsv'
+
+import {
+  GET_BULK_UPDATE_COLLECTION_TASK
+} from '@/js/operations/queries/getBulkUpdateCollectionTask'
+import {
+  GET_BULK_UPDATE_COLLECTION_TASKS
+} from '@/js/operations/queries/getBulkUpdateCollectionTasks'
+
+import parseError from '@/js/utils/parseError'
+
+// ["ALL"] (case-insensitive) is CMR's sentinel for "every collection under this provider",
+// not a one-item list -- without this check it would misleadingly show as "1 collection"
+// instead of "All". See https://cmr.earthdata.nasa.gov/ingest/site/docs/ingest/api.html#collection-bulk-update
+const isAllConceptIdsSentinel = (conceptIds) => (
+  Array.isArray(conceptIds) && conceptIds.length === 1 && conceptIds[0]?.toUpperCase() === 'ALL'
+)
+
+const getTotalCollectionsDisplay = (requestJsonBody) => {
+  // RequestJsonBody is CMR's stored copy of the request, keyed in kebab-case (how
+  // cmr-graphql's datasource POSTs it), not the mutation's camelCase argument names.
+  const conceptIds = requestJsonBody?.['concept-ids']
+
+  if (isAllConceptIdsSentinel(conceptIds)) return 'All'
+
+  return Array.isArray(conceptIds) ? conceptIds.length : '—'
+}
 
 /**
  * Renders a BulkActionsLandingPageHeader component
@@ -18,19 +63,308 @@ import useCollectionSelectionContext from '@/js/hooks/useCollectionSelectionCont
  *   <BulkActionsLandingPageHeader />
  * )
  */
-const BulkActionsLandingPageHeader = () => (
-  <PageHeader
-    pageType="secondary"
-    title="Bulk Actions"
-  />
-)
+const BulkActionsLandingPageHeader = () => {
+  const { type } = useParams()
+
+  return (
+    <PageHeader
+      pageType="secondary"
+      title="Bulk Actions History"
+      breadcrumbs={
+        [
+          {
+            label: 'Bulk Actions History',
+            to: `/${type}/bulk-actions`,
+            active: true
+          }
+        ]
+      }
+    />
+  )
+}
+
+/**
+ * Renders a BulkActionsJobHistoryCsvButton component.
+ *
+ * The job-history list doesn't include collectionStatuses (only the single-task detail
+ * query does), so building the CSV for one row means fetching that task's detail first.
+ * Pulled out into its own component so each row's fetch and loading state stay scoped to
+ * that row's button, instead of one shared loading state for the whole table.
+ *
+ * @component
+ * @example <caption>Render a BulkActionsJobHistoryCsvButton</caption>
+ * return (
+ *   <BulkActionsJobHistoryCsvButton taskId={taskId} providerId={providerId} />
+ * )
+ */
+const BulkActionsJobHistoryCsvButton = ({ taskId, providerId }) => {
+  const [fetchTask] = useLazyQuery(GET_BULK_UPDATE_COLLECTION_TASK, {
+    fetchPolicy: 'network-only',
+    variables: {
+      params: {
+        providerId,
+        taskId
+      }
+    }
+  })
+
+  const { downloadingCsv, handleDownloadCsv } = useDownloadBulkUpdateTaskCsv({
+    getTask: async () => {
+      const { data, error } = await fetchTask()
+
+      if (error) throw error
+
+      return data.bulkUpdateCollectionTask
+    },
+    logContext: 'Bulk Actions Job History: downloadBulkUpdateTaskCsv'
+  })
+
+  return (
+    <Button
+      onClick={handleDownloadCsv}
+      disabled={downloadingCsv}
+      loading={downloadingCsv}
+      loadingText="Preparing…"
+      size="sm"
+      variant="dark"
+    >
+      CSV Report
+    </Button>
+  )
+}
+
+BulkActionsJobHistoryCsvButton.propTypes = {
+  taskId: PropTypes.string.isRequired,
+  providerId: PropTypes.string.isRequired
+}
+
+/**
+ * Renders a BulkActionsJobHistory component.
+ *
+ * Lists every bulk-update task for a chosen provider, newest first. Scoped to one
+ * provider at a time because bulkUpdateCollectionTasks only takes a providerId -- there's
+ * no cross-provider listing upstream. Sorting and pagination are also done client-side,
+ * since CMR doesn't support either for this query.
+ *
+ * @component
+ * @example <caption>Render a BulkActionsJobHistory</caption>
+ * return (
+ *   <BulkActionsJobHistory />
+ * )
+ */
+const BulkActionsJobHistory = () => {
+  const { type: conceptType } = useParams()
+  const [searchParams, setSearchParams] = useSearchParams()
+  const { providerIds } = useAvailableProviders()
+
+  // The URL is this page's source of truth for which provider's job history is shown --
+  // the dropdown and the query below both read providerId from here, not from app context.
+  const providerId = searchParams.get('providerId')
+
+  const [activePage, setActivePage] = useState(1)
+
+  const { data, loading, error } = useQuery(GET_BULK_UPDATE_COLLECTION_TASKS, {
+    skip: !providerId,
+    fetchPolicy: 'network-only',
+    variables: {
+      params: { providerId }
+    }
+  })
+
+  // A URL can carry a providerId the user has no access to (e.g. hand-edited or stale) --
+  // once the available-providers list has loaded, that's not something refreshing fixes.
+  const isUnknownProvider = providerIds.length > 0 && !providerIds.includes(providerId)
+
+  const items = [...(data?.bulkUpdateCollectionTasks?.items || [])]
+    .sort((a, b) => moment.utc(b.createdAt).valueOf() - moment.utc(a.createdAt).valueOf())
+
+  const totalPages = Math.max(1, Math.ceil(items.length / BULK_ACTIONS_PAGE_SIZE))
+
+  // Clamp back onto the last valid page, e.g. after switching to a provider with fewer jobs.
+  useEffect(() => {
+    if (activePage > totalPages) setActivePage(totalPages)
+  }, [activePage, totalPages])
+
+  const pageItems = items.slice(
+    (activePage - 1) * BULK_ACTIONS_PAGE_SIZE,
+    activePage * BULK_ACTIONS_PAGE_SIZE
+  )
+
+  // Switching provider is a new list -- always start from its first page rather than
+  // whatever page happened to be active for the previous provider.
+  useEffect(() => {
+    setActivePage(1)
+  }, [providerId])
+
+  const handleProviderChange = (event) => {
+    const newProviderId = event.target.value
+
+    setSearchParams((prevSearchParams) => {
+      const nextSearchParams = new URLSearchParams(prevSearchParams)
+
+      if (newProviderId) {
+        nextSearchParams.set('providerId', newProviderId)
+      } else {
+        nextSearchParams.delete('providerId')
+      }
+
+      return nextSearchParams
+    }, { replace: true })
+  }
+
+  const buildJobIdCell = (taskId) => (
+    <Link to={`/${conceptType}/bulk-actions/${taskId}?providerId=${providerId}`}>
+      {taskId}
+    </Link>
+  )
+
+  const buildStatusCell = (status) => (
+    <Badge bg={TASK_STATUS_BADGE_VARIANTS[status] || 'secondary'}>{status}</Badge>
+  )
+
+  const buildCreatedAtCell = (createdAt) => moment.utc(createdAt).format(DATE_FORMAT)
+
+  const buildCsvReportCell = (cellData, { taskId }) => (
+    <BulkActionsJobHistoryCsvButton taskId={taskId} providerId={providerId} />
+  )
+
+  const columns = [
+    {
+      dataKey: 'taskId',
+      title: 'Job ID',
+      className: 'col-auto',
+      dataAccessorFn: buildJobIdCell
+    },
+    {
+      dataKey: 'status',
+      title: 'Status',
+      className: 'col-auto',
+      dataAccessorFn: buildStatusCell
+    },
+    {
+      dataKey: 'requestJsonBody',
+      title: 'Total Collections',
+      className: 'col-auto',
+      dataAccessorFn: getTotalCollectionsDisplay
+    },
+    {
+      dataKey: 'createdAt',
+      title: 'Created At',
+      className: 'col-auto',
+      dataAccessorFn: buildCreatedAtCell
+    },
+    {
+      title: 'Reports',
+      className: 'col-auto',
+      dataAccessorFn: buildCsvReportCell
+    }
+  ]
+
+  return (
+    <>
+      <Row>
+        <Col md={4}>
+          <Card className="mb-4">
+            <Card.Body>
+              <Form.Group controlId="bulk-actions-job-history-provider">
+                <Form.Label className="fw-bold">Select a Provider</Form.Label>
+                <Form.Select
+                  value={providerId || ''}
+                  onChange={handleProviderChange}
+                >
+                  <option value="">No Provider Selected</option>
+                  <For each={providerIds}>
+                    {(id) => (<option key={id} value={id}>{id}</option>)}
+                  </For>
+                </Form.Select>
+              </Form.Group>
+            </Card.Body>
+          </Card>
+        </Col>
+      </Row>
+
+      <Card>
+        <Card.Header className="fw-bold">
+          {providerId ? `Job History: ${providerId}` : 'Job History'}
+        </Card.Header>
+        <Card.Body>
+          {
+            loading && (
+              <div className="d-flex align-items-center">
+                <Spinner animation="border" role="status" size="sm" className="me-2" />
+                Loading job history…
+              </div>
+            )
+          }
+
+          {
+            error && (
+              <Alert variant="danger">
+                {
+                  isUnknownProvider
+                    ? `${parseError(error)} Make another selection from the dropdown menu.`
+                    : `${parseError(error)} Try refreshing the page.`
+                }
+              </Alert>
+            )
+          }
+
+          {
+            !loading && !error && !providerId && (
+              <Alert variant="info">Select a provider to view its job history.</Alert>
+            )
+          }
+
+          {
+            !loading && !error && providerId && items.length === 0 && (
+              <Alert variant="info">No bulk update jobs found for this provider.</Alert>
+            )
+          }
+
+          {
+            !loading && !error && items.length > 0 && (
+              <ControlledPaginatedContent
+                activePage={activePage}
+                count={items.length}
+                limit={BULK_ACTIONS_PAGE_SIZE}
+                setPage={setActivePage}
+              >
+                {
+                  ({ pagination }) => (
+                    <>
+                      <Table
+                        id="bulk-actions-job-history-table"
+                        columns={columns}
+                        generateCellKey={({ taskId }, dataKey) => `column_${dataKey}_${taskId}`}
+                        generateRowKey={({ taskId }) => `row_${taskId}`}
+                        data={pageItems}
+                        limit={BULK_ACTIONS_PAGE_SIZE}
+                        noDataMessage="No bulk update jobs found for this provider."
+                      />
+                      {
+                        totalPages > 1 && (
+                          <div className="d-flex justify-content-center mt-2">
+                            {pagination}
+                          </div>
+                        )
+                      }
+                    </>
+                  )
+                }
+              </ControlledPaginatedContent>
+            )
+          }
+        </Card.Body>
+      </Card>
+    </>
+  )
+}
 
 /**
  * Renders a BulkActionsLandingPage component.
  *
- * Landing page for "Bulk Actions" under Collections. Intended to list all bulk-actions
- * (tasks) once that's implemented; for now it only offers a way to continue an active
- * selection into the edit page, or a prompt to go select collections if there isn't one.
+ * Landing page for "Bulk Actions" under Collections. Shows a job-history table scoped to
+ * whichever provider the user picks from the dropdown here.
  *
  * @component
  * @example <caption>Render a BulkActionsLandingPage</caption>
@@ -38,41 +372,15 @@ const BulkActionsLandingPageHeader = () => (
  *   <BulkActionsLandingPage />
  * )
  */
-const BulkActionsLandingPage = () => {
-  const { type } = useParams()
-  const { selectedCollections, selectedProvider } = useCollectionSelectionContext()
+const BulkActionsLandingPage = () => (
+  <Page
+    pageType="secondary"
+    header={<BulkActionsLandingPageHeader />}
+  >
+    <p className="text-secondary">View past bulk updates and monitor pending jobs.</p>
 
-  const selectedCount = selectedCollections.length
-
-  return (
-    <Page
-      pageType="secondary"
-      header={<BulkActionsLandingPageHeader />}
-    >
-      {
-        selectedCount > 0
-          ? (
-            <Alert variant="info" className="d-flex align-items-center justify-content-between">
-              <span>
-                {`${selectedCount} ${pluralize('collection', selectedCount)} selected from ${selectedProvider}.`}
-              </span>
-              <Button to={`/${type}/bulk-actions/edit`} as={Link} variant="primary">
-                Continue to Configure Bulk Update
-              </Button>
-            </Alert>
-          )
-          : (
-            <Alert variant="info">
-              To start a bulk action, select one or more collections from
-              {' '}
-              <Alert.Link href={`/${type}`}>All Collections</Alert.Link>
-              {' '}
-              and click Continue in the selection bar.
-            </Alert>
-          )
-      }
-    </Page>
-  )
-}
+    <BulkActionsJobHistory />
+  </Page>
+)
 
 export default BulkActionsLandingPage

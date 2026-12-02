@@ -6,6 +6,7 @@ import React, {
 import { useMutation } from '@apollo/client'
 import {
   Navigate,
+  useLocation,
   useNavigate,
   useParams
 } from 'react-router'
@@ -64,14 +65,9 @@ const UPDATE_VALUE_SECTION_LABELS = {
   FIND_AND_UPDATE: 'Update With'
 }
 
-// ADD_TO_EXISTING adds a brand new entry -- there's no existing value for a blank/null key to
-// "remove", and a key the schema marks required (see buildUpdateValueJsonSchema) must still
-// be non-blank and can never be null. CLEAR_ALL_AND_REPLACE/FIND_AND_REPLACE overwrite the whole
-// matched entry (see typeConfig.helpText above) under the same required-field rule, so a key
-// left blank/deleted there is left out of the replacement, not kept from the existing entry.
-// FIND_AND_UPDATE's partial merge really does keep/remove a field on the existing entry --
-// except a required one, which (like the other action types) can never be set to null, even
-// though it's still fine to leave blank/untouched there.
+// Blank/deleted keys are dropped from ADD_TO_EXISTING and the two full-replace actions, but
+// kept as-is under FIND_AND_UPDATE's partial merge. A required key (see
+// buildUpdateValueJsonSchema) can never be set to null under any action type, though.
 const UPDATE_VALUE_JSON_HELP_TEXT = {
   ADD_TO_EXISTING: "Delete a key or leave it blank to leave it out of the new entry. A key marked required can't be left blank or set to null.",
   CLEAR_ALL_AND_REPLACE: "This replaces the whole entry, so a key left blank or deleted is left out of it, not kept from the entry it's replacing. A key marked required can't be left blank or set to null.",
@@ -96,6 +92,7 @@ const UPDATE_VALUE_JSON_HELP_TEXT = {
  */
 const BulkActionsEditPage = () => {
   const navigate = useNavigate()
+  const location = useLocation()
   const { type: conceptType } = useParams()
 
   const { addNotification } = useNotificationsContext()
@@ -114,6 +111,12 @@ const BulkActionsEditPage = () => {
   const [updateValueJson, setUpdateValueJson] = useState('{}')
   const [homePageUrl, setHomePageUrl] = useState('')
   const [taskId, setTaskId] = useState(null)
+  // Captured alongside taskId at submission time, rather than read live from
+  // selectedProvider when View Job Status is clicked -- selectedCollections (and so
+  // selectedProvider) can still change while the submitted modal is showing (e.g. an Undo
+  // toast from a pre-submit removal), which would otherwise risk navigating with a stale
+  // or null providerId for a task that was actually submitted under a different one.
+  const [submittedProviderId, setSubmittedProviderId] = useState(null)
   const [showSubmittedModal, setShowSubmittedModal] = useState(false)
 
   // Read in the Undo action's onClick instead of closed over, so it reflects whatever
@@ -138,6 +141,68 @@ const BulkActionsEditPage = () => {
     isUnmountedRef.current = true
     clearCollectionSelections()
   }, [clearCollectionSelections])
+
+  // Captured once on mount -- location.state isn't carried forward by this page's own
+  // navigate() calls, so re-reading it on a later render would just see undefined.
+  const retryRef = useRef(location.state?.retry ?? null)
+
+  // "New Bulk Update from Failed" (BulkActionsTaskPage) lands here with the failed
+  // collections and the original request's field/type/find/update values pre-filled, so
+  // the user can fix whatever caused the failure instead of starting over.
+  useEffect(() => {
+    const retry = retryRef.current
+
+    if (!retry) return
+
+    const {
+      conceptIds,
+      providerId,
+      updateField: retryField,
+      updateType: retryType,
+      findValue: retryFindValue,
+      updateValue: retryUpdateValue
+    } = retry
+
+    clearCollectionSelections()
+    selectCollections(conceptIds.map((conceptId) => (
+      {
+        conceptId,
+        provider: providerId
+      }
+    )))
+
+    const retryFieldConfig = getBulkUpdateFieldConfig(conceptType, retryField)
+    const retryTypeConfig = getBulkUpdateTypeConfig(conceptType, retryType)
+
+    // The field or type from the failed task may no longer exist (CMR's enum or this
+    // page's own registry can change) -- tell the user rather than silently leaving
+    // Target Field/Action Type blank with no explanation.
+    if (!retryFieldConfig || !retryTypeConfig) {
+      addNotification({
+        message: "This job's update field or action type is no longer available -- choose a new one.",
+        variant: 'danger'
+      })
+
+      return
+    }
+
+    setUpdateField(retryField)
+    setUpdateType(retryType)
+
+    setFindValue(
+      Object.fromEntries(
+        Object.entries(retryFindValue || {}).map(([key, value]) => [key, String(value)])
+      )
+    )
+
+    if (retryType === HOME_PAGE_URL_TYPE) {
+      setHomePageUrl(retryUpdateValue?.ContactInformation?.RelatedUrls?.[0]?.URL || '')
+    } else {
+      setUpdateValueJson(JSON.stringify(retryUpdateValue ?? {}, null, 2))
+    }
+    // Deliberately empty deps -- this is a one-time pre-fill from the captured ref, not a
+    // reaction to any of these values changing afterward.
+  }, [])
 
   const [createBulkUpdateCollectionTaskMutation, { loading: submitting }] = useMutation(
     CREATE_BULK_UPDATE_COLLECTION_TASK
@@ -295,6 +360,7 @@ const BulkActionsEditPage = () => {
         const { taskId: newTaskId } = createBulkUpdateCollectionTask
 
         setTaskId(newTaskId)
+        setSubmittedProviderId(variables.providerId)
         setShowSubmittedModal(true)
       },
       onError: (error) => {
@@ -311,13 +377,19 @@ const BulkActionsEditPage = () => {
   const handleCloseSubmittedModal = () => {
     setShowSubmittedModal(false)
     skipNavigationGuardRef.current = true
-    navigate(`/${conceptType}/bulk-actions`)
+    // Uses submittedProviderId (captured at submission time), not the live selectedProvider
+    // -- the landing page now reads providerId from the URL only, so without this the user
+    // would land on "No Provider Selected" instead of the job they just submitted.
+    navigate(`/${conceptType}/bulk-actions?providerId=${submittedProviderId}`)
   }
 
   const handleViewJobStatus = () => {
     setShowSubmittedModal(false)
     skipNavigationGuardRef.current = true
-    navigate(`/${conceptType}/bulk-actions/${taskId}`)
+    // Uses submittedProviderId (captured at submission time), not the live selectedProvider
+    // -- the task page otherwise falls back to the app-wide provider context, which can
+    // differ and make a successfully submitted task fail to load.
+    navigate(`/${conceptType}/bulk-actions/${taskId}?providerId=${submittedProviderId}`)
   }
 
   // Clears the in-progress field/action-type configuration instead of leaving the page --
@@ -339,7 +411,26 @@ const BulkActionsEditPage = () => {
   return (
     <Page
       pageType="secondary"
-      header={<PageHeader pageType="secondary" title="Configure Bulk Update" />}
+      header={
+        (
+          <PageHeader
+            pageType="secondary"
+            title="Configure Bulk Update"
+            breadcrumbs={
+              [
+                {
+                  label: 'Bulk Actions History',
+                  to: `/${conceptType}/bulk-actions`
+                },
+                {
+                  label: 'Configure Bulk Update',
+                  active: true
+                }
+              ]
+            }
+          />
+        )
+      }
     >
       <p className="text-secondary">
         {`You are configuring an update for ${selectedCollections.length} collection(s).`}

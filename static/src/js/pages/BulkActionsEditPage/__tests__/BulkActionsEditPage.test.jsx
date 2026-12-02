@@ -6,7 +6,11 @@ import {
   waitFor
 } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { createRoutesStub, Link } from 'react-router'
+import {
+  createRoutesStub,
+  Link,
+  useLocation
+} from 'react-router'
 
 import { GET_COLLECTIONS } from '@/js/operations/queries/getCollections'
 import {
@@ -25,10 +29,9 @@ import BulkActionsEditPage from '../BulkActionsEditPage'
 
 vi.mock('@/js/utils/errorLogger')
 
-// The controlled-value pickers (KeywordPicker, PlatformField, InstrumentField,
-// DataCenterField) each have their own unit tests covering KMS-fetching -- these default
-// mocks just keep that network traffic out of page-level tests. A few tests below override
-// one per-test with real-ish data to prove the picker is wired into the page end to end.
+// The controlled-value pickers (KeywordPicker, PlatformField, InstrumentField, DataCenterField)
+// have their own KMS-fetching unit tests -- these defaults just keep that traffic out of
+// page-level tests. A few tests below override one with real-ish data to prove it's wired in.
 vi.mock('@/js/hooks/useControlledKeywords', () => ({
   __esModule: true,
   default: vi.fn(() => ({
@@ -308,10 +311,9 @@ const SelectionCountObserver = () => {
   )
 }
 
-// Cancel no longer navigates away (it only clears the field/action-type selection) -- a few
-// tests still need some way to actually leave the edit page, the same way a sidebar link
-// would in production. Rendered alongside the page itself (not as a sibling of the router),
-// since Link needs to be inside the Router's own tree to work.
+// Cancel no longer navigates away (it only clears the field/action-type selection), so a few
+// tests need another way to leave the edit page. Rendered alongside the page itself, since
+// Link needs to be inside the Router's own tree to work.
 const EditPageWithLeaveLink = () => (
   <>
     <BulkActionsEditPage />
@@ -332,11 +334,23 @@ const Stub = createRoutesStub([
   },
   {
     path: '/:type/bulk-actions',
-    Component: () => <div>Bulk actions landing page</div>
+    // Surfaces the search string so a test can confirm Close carries the just-submitted
+    // task's provider -- the landing page now reads providerId from the URL only.
+    Component: () => {
+      const { search } = useLocation()
+
+      return <div>{`Bulk actions landing page${search}`}</div>
+    }
   },
   {
     path: '/:type/bulk-actions/:taskId',
-    Component: () => <div>Bulk actions task page</div>
+    // Surfaces the search string so a test can confirm View Job Status carries the task's
+    // own provider, not whatever the app-wide provider context happens to be.
+    Component: () => {
+      const { search } = useLocation()
+
+      return <div>{`Bulk actions task page${search}`}</div>
+    }
   },
   {
     path: '/404',
@@ -396,6 +410,16 @@ describe('BulkActionsEditPage component', () => {
       expect(await screen.findByText('404 page')).toBeInTheDocument()
       expect(screen.queryByText('Configure Bulk Update')).not.toBeInTheDocument()
     })
+  })
+
+  test('breadcrumbs back to Bulk Actions History', async () => {
+    setup()
+
+    expect(await screen.findByRole('link', { name: 'Bulk Actions History' }))
+      .toHaveAttribute('href', '/collections/bulk-actions')
+
+    expect(screen.getByText('Configure Bulk Update', { selector: '.breadcrumb-item.active' }))
+      .toBeInTheDocument()
   })
 
   test('shows the selected collection count', async () => {
@@ -1661,7 +1685,11 @@ describe('BulkActionsEditPage component', () => {
 
       await user.click(screen.getByRole('button', { name: 'View Job Status' }))
 
-      expect(await screen.findByText('Bulk actions task page')).toBeInTheDocument()
+      // Regression check: the task was created under TESTPROV (the selected collection's
+      // provider), so navigating to view it must carry that same provider -- not fall
+      // through to whatever the app-wide provider context happens to be, which can differ
+      // and would otherwise make a just-submitted task fail to load.
+      expect(await screen.findByText('Bulk actions task page?providerId=TESTPROV')).toBeInTheDocument()
     })
 
     test('Close navigates to the bulk actions landing page', async () => {
@@ -1688,7 +1716,10 @@ describe('BulkActionsEditPage component', () => {
 
       await user.click(screen.getByRole('button', { name: 'Close' }))
 
-      expect(await screen.findByText('Bulk actions landing page')).toBeInTheDocument()
+      // Regression check: the landing page now reads providerId from the URL only, so
+      // Close must carry the just-submitted task's provider (TESTPROV) rather than
+      // dropping it and leaving the page on "No Provider Selected".
+      expect(await screen.findByText('Bulk actions landing page?providerId=TESTPROV')).toBeInTheDocument()
     })
   })
 
@@ -1801,7 +1832,7 @@ describe('BulkActionsEditPage component', () => {
       await screen.findByText('Bulk Update Submitted')
 
       await user.click(screen.getByRole('button', { name: 'Close' }))
-      await screen.findByText('Bulk actions landing page')
+      await screen.findByText(/Bulk actions landing page/)
 
       expect(screen.getByTestId('selection-count')).toHaveTextContent('0')
     })
@@ -1987,6 +2018,137 @@ describe('BulkActionsEditPage component', () => {
           Roles: []
         }, null, 2)
       )
+    })
+  })
+
+  describe('when arriving with a retry payload from "New Bulk Update from Failed"', () => {
+    const retryCollectionMock = {
+      request: {
+        query: GET_COLLECTIONS,
+        variables: {
+          params: {
+            conceptId: ['C9-TESTPROV'],
+            limit: 1
+          }
+        }
+      },
+      result: {
+        data: {
+          collections: {
+            count: 1,
+            items: [
+              {
+                conceptId: 'C9-TESTPROV',
+                shortName: 'ShortName9',
+                version: '1',
+                title: 'Title9',
+                provider: 'TESTPROV',
+                entryTitle: 'EntryTitle9',
+                revisionId: '1',
+                granules: { count: 0 },
+                tagDefinitions: { items: [] },
+                tags: null,
+                revisionDate: '2024-01-01T00:00:00.000Z'
+              }
+            ]
+          }
+        }
+      }
+    }
+
+    // ConceptIds/providerId are fixed to match retryCollectionMock above -- only the
+    // field/type/find/update values vary per test.
+    const buildRetryInitialEntry = (retryOverrides) => ({
+      pathname: '/collections/bulk-actions/edit',
+      state: {
+        retry: {
+          conceptIds: ['C9-TESTPROV'],
+          providerId: 'TESTPROV',
+          ...retryOverrides
+        }
+      }
+    })
+
+    test('pre-fills the selected collection, field, action type, find value, and update value', async () => {
+      setup({
+        mocks: [retryCollectionMock],
+        initialEntries: [
+          buildRetryInitialEntry({
+            updateField: 'DATA_CENTERS',
+            updateType: 'FIND_AND_REPLACE',
+            findValue: { ShortName: 'NASA/GSFC' },
+            updateValue: {
+              ShortName: 'NASA/GSFC',
+              LongName: 'Goddard'
+            }
+          })
+        ]
+      })
+
+      expect(screen.getByTestId('selection-count')).toHaveTextContent('1')
+      expect(await screen.findByText('ShortName9')).toBeInTheDocument()
+
+      expect(screen.getByLabelText('Target Field')).toHaveValue('DATA_CENTERS')
+      expect(screen.getByLabelText('Action Type')).toHaveValue('FIND_AND_REPLACE')
+
+      expect(screen.getByLabelText('ShortName', { selector: '#bulk-actions-find-value_ShortName' }))
+        .toHaveValue('NASA/GSFC')
+
+      expect(screen.getByLabelText('updateValue JSON')).toHaveValue(
+        JSON.stringify({
+          ShortName: 'NASA/GSFC',
+          LongName: 'Goddard'
+        }, null, 2)
+      )
+    })
+
+    test('pre-fills the Home Page URL field for FIND_AND_UPDATE_HOME_PAGE_URL', async () => {
+      setup({
+        mocks: [retryCollectionMock],
+        initialEntries: [
+          buildRetryInitialEntry({
+            updateField: 'DATA_CENTERS',
+            updateType: 'FIND_AND_UPDATE_HOME_PAGE_URL',
+            findValue: { ShortName: 'NASA/GSFC' },
+            updateValue: {
+              ContactInformation: {
+                RelatedUrls: [
+                  {
+                    URLContentType: 'DataCenterURL',
+                    Type: 'HOME PAGE',
+                    URL: 'https://example.gov'
+                  }
+                ]
+              }
+            }
+          })
+        ]
+      })
+
+      expect(await screen.findByLabelText('Home Page URL')).toHaveValue('https://example.gov')
+    })
+
+    test('selects the collections but leaves Target Field/Action Type blank with a notification when the retried field or type no longer resolves', async () => {
+      setup({
+        mocks: [retryCollectionMock],
+        initialEntries: [
+          buildRetryInitialEntry({
+            updateField: 'NO_LONGER_SUPPORTED_FIELD',
+            updateType: 'NO_LONGER_SUPPORTED_TYPE',
+            findValue: {},
+            updateValue: {}
+          })
+        ]
+      })
+
+      expect(screen.getByTestId('selection-count')).toHaveTextContent('1')
+
+      expect(
+        await screen.findByText("This job's update field or action type is no longer available -- choose a new one.")
+      ).toBeInTheDocument()
+
+      expect(screen.getByLabelText('Target Field')).toHaveValue('')
+      expect(screen.getByLabelText('Action Type')).toHaveValue('')
     })
   })
 })

@@ -35,7 +35,12 @@ const EditPage = ({ submitting = false }) => {
       <BulkActionsEditNavigationGuard skipRef={skipRef} submitting={submitting} />
       <Link to="/variables">Go to variables</Link>
       <Link to="/collections">Go to all collections</Link>
-      <Link to="/collections/bulk-actions">Bulk Actions</Link>
+      <Link to="/collections/bulk-actions" state={{ fromBulkActionsSidebarLink: true }}>
+        Bulk Actions
+      </Link>
+      {/* Same destination as the sidebar link above, but without its state flag -- stands in
+          for the edit page's own breadcrumb, which should warn normally, not no-op. */}
+      <Link to="/collections/bulk-actions">Bulk Actions History</Link>
       <Link to="/variables" onClick={() => { skipRef.current = true }}>
         Cancel (pre-approved exit)
       </Link>
@@ -124,6 +129,18 @@ describe('BulkActionsEditNavigationGuard component', () => {
         expect(screen.queryByText('Leave Bulk Update?')).not.toBeInTheDocument()
         expect(screen.queryByText('Bulk actions landing page')).not.toBeInTheDocument()
         expect(screen.getByRole('button', { name: 'Select collection' })).toBeInTheDocument()
+      })
+    })
+
+    describe('and the user clicks another link to the same landing path (e.g. a breadcrumb)', () => {
+      test('blocks the navigation and shows a confirmation modal', async () => {
+        const { user } = setup()
+
+        await user.click(screen.getByRole('button', { name: 'Select collection' }))
+        await user.click(screen.getByRole('link', { name: 'Bulk Actions History' }))
+
+        expect(await screen.findByText('Leave Bulk Update?')).toBeInTheDocument()
+        expect(screen.queryByText('Bulk actions landing page')).not.toBeInTheDocument()
       })
     })
 

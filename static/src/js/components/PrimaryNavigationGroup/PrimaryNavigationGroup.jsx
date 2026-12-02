@@ -12,6 +12,8 @@ import toKebabCase from '@/js/utils/toKebabCase'
 import For from '../For/For'
 import PrimaryNavigationLink from '../PrimaryNavigationLink/PrimaryNavigationLink'
 
+const isPathActive = (pathname, to) => pathname === to || pathname.startsWith(`${to}/`)
+
 /**
  * @typedef {Object} PrimaryNavigationGroupProps
  * @property {Array} [childItems] An optional array of children elements.
@@ -63,13 +65,21 @@ const PrimaryNavigationGroup = ({
     const childMatch = childItems.some((childItem) => {
       const { to: childTo } = childItem
 
-      return location.pathname.startsWith(childTo)
+      return isPathActive(location.pathname, childTo)
     })
 
     if (childMatch) setIsOpen(true)
   }, [childItems])
 
   if (visible !== undefined && !visible) return null
+
+  const activeChildTo = childItems
+    .filter(({ to: childTo, visible: childVisible }) => (
+      childVisible !== false && isPathActive(location.pathname, childTo)
+    ))
+    .reduce((longestTo, { to: childTo }) => (
+      !longestTo || childTo.length > longestTo.length ? childTo : longestTo
+    ), null)
 
   return (
     <li className="d-flex flex-column">
@@ -156,12 +166,15 @@ const PrimaryNavigationGroup = ({
                   ({
                     title: childTitle,
                     to: childTo,
+                    state: childState,
                     visible: childVisible
                   }) => (
                     <PrimaryNavigationLink
                       key={`${childTo}-${childTitle}`}
                       title={childTitle}
                       to={childTo}
+                      isActive={childTo === activeChildTo}
+                      state={childState}
                       visible={childVisible}
                       tabIndex={isOpen ? '0' : '-1'}
                     />
@@ -186,6 +199,8 @@ PrimaryNavigationGroup.propTypes = {
     PropTypes.shape({
       title: PropTypes.string.isRequired,
       to: PropTypes.string.isRequired,
+      // eslint-disable-next-line react/forbid-prop-types
+      state: PropTypes.object,
       visible: PropTypes.bool
     }).isRequired
   ).isRequired,
