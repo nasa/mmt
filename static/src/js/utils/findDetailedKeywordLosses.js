@@ -1,12 +1,9 @@
 import { getBulkUpdateFieldConfig } from '@/js/constants/bulkUpdateFields'
 
 /**
- * DetailedVariable/DetailedLocation are free text, outside KMS control, and deliberately
- * left out of SCIENCE_KEYWORDS'/LOCATION_KEYWORDS' flatFindKeys/updateValueFields in
- * bulkUpdateFields.js -- nowhere in the bulk-update UI lets a user see or set either one.
- * That means a bulk update can erase an existing value on one of these two fields with no
- * warning. This module finds, for a given bulk-update configuration and a set of selected
- * collections' current keyword values, which collections would lose one.
+ * DetailedVariable/DetailedLocation are free text that nowhere in the bulk-update UI lets a
+ * user see or set, so a bulk update can erase an existing value on either field with no
+ * warning. This module finds which selected collections, given a config, would lose one.
  */
 const DETAILED_KEYWORD_FIELD_CONFIG = {
   SCIENCE_KEYWORDS: {
@@ -33,11 +30,9 @@ export const isDetailedKeywordCheckNeeded = (updateField, updateType) => (
   && CHECKED_UPDATE_TYPES.includes(updateType)
 )
 
-// Bulk-update field keys (Category, DetailedVariable, ...), from bulkUpdateFields.js, are
-// UMM-C's own PascalCase, matching what findValue/updateValue send to CMR's bulk-update
-// mutation -- but getCollectionsDetailedKeywords.js's scienceKeywords/locationKeywords come
-// back from cmr-graphql with ordinary GraphQL camelCase keys (category, detailedVariable,
-// ...), so every lookup against a fetched entry needs this conversion first.
+// Bulk-update field keys are UMM-C's PascalCase, matching findValue/updateValue -- but
+// getCollectionsDetailedKeywords.js's scienceKeywords/locationKeywords come back from
+// cmr-graphql in ordinary GraphQL camelCase, so every entry lookup needs this conversion.
 const toEntryKey = (key) => `${key.charAt(0).toLowerCase()}${key.slice(1)}`
 
 // A findValue key only matches a flat scalar -- a blank/missing key is unfilled, and

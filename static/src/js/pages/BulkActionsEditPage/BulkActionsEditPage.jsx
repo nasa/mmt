@@ -123,11 +123,9 @@ const BulkActionsEditPage = () => {
   const [updateValueJson, setUpdateValueJson] = useState('{}')
   const [homePageUrl, setHomePageUrl] = useState('')
   const [taskId, setTaskId] = useState(null)
-  // Captured alongside taskId at submission time, rather than read live from
-  // selectedProvider when View Job Status is clicked -- selectedCollections (and so
-  // selectedProvider) can still change while the submitted modal is showing (e.g. an Undo
-  // toast from a pre-submit removal), which would otherwise risk navigating with a stale
-  // or null providerId for a task that was actually submitted under a different one.
+  // Captured at submission time rather than read live -- selectedProvider can still change
+  // while the submitted modal is showing (e.g. an Undo toast), which would otherwise risk
+  // navigating with a stale or null providerId for a task submitted under a different one.
   const [submittedProviderId, setSubmittedProviderId] = useState(null)
   const [showSubmittedModal, setShowSubmittedModal] = useState(false)
 
@@ -172,12 +170,9 @@ const BulkActionsEditPage = () => {
   // unmount cleanup just cleared, on whatever page the user has since moved to.
   const isUnmountedRef = useRef(false)
 
-  // The detailed-keyword check's own mutation variables, captured once at the moment the
-  // check starts -- nothing on this page is disabled while the (async, sometimes
-  // multi-second) check is in flight, so Find/Update value/collection selection could all
-  // change before the review modal's actions fire. Submit Anyway/Remove and submit must
-  // still submit what was actually checked, not whatever's current by the time they're
-  // clicked.
+  // The detailed-keyword check's mutation variables, frozen when the check starts --
+  // nothing on this page is disabled while the async check is in flight, so inputs could
+  // change before the review modal's actions fire; they must submit what was checked.
   const checkedSubmissionRef = useRef(null)
 
   // Once this page is left -- by any path -- the selection has served its purpose. Clearing
@@ -354,10 +349,9 @@ const BulkActionsEditPage = () => {
     if (updateValueJsonErrors.length === 0) {
       parsedUpdateValue = JSON.parse(updateValueJson)
 
-      // Comparing against the pristine skeleton (as this used to) misses e.g. adding then
-      // removing a controlled-picker entry from a multi-value list -- that leaves the JSON
-      // as `[]`, not the skeleton's `[{blank placeholder}]`. Stripping it the same way the
-      // submission itself does and checking whether anything real survives covers both shapes.
+      // Comparing against the pristine skeleton misses e.g. adding then removing a
+      // controlled-picker entry, which leaves `[]`, not the skeleton's placeholder.
+      // Stripping it the same way submission does and checking what survives covers both.
       const effectiveUpdateValue = stripUnfilledUpdateValueFields(parsedUpdateValue)
 
       isUpdateValueUnfilled = Array.isArray(effectiveUpdateValue)
@@ -371,11 +365,9 @@ const BulkActionsEditPage = () => {
 
     if (isHomePageUrlType) return buildDataCenterHomePageUrlUpdateValue(homePageUrl)
 
-    // Strip untouched skeleton placeholders ('' or []) before submitting -- the editor
-    // prepopulates every field with one so the user can see what's available, but CMR should
-    // only ever get the fields actually filled in (an explicit `null` still goes through, as
-    // the user's way of saying "remove this field"; a number field explicitly set to 0 also
-    // goes through, since 0 is itself a real value, not that field's unfilled placeholder).
+    // Strips untouched skeleton placeholders ('' or []) -- the editor prepopulates every
+    // field so the user can see what's available, but CMR should only get fields actually
+    // filled in (explicit `null`/`0` still go through, since those are real values).
     return stripUnfilledUpdateValueFields(parsedUpdateValue)
   }
 
@@ -394,9 +386,8 @@ const BulkActionsEditPage = () => {
   )
 
   // Builds the mutation's variables from the page's current state -- only safe to call
-  // synchronously, since the detailed-keyword check that may run between a click and the
-  // actual submit is async, and nothing here is disabled while it's in flight (see
-  // checkedSubmissionRef below).
+  // synchronously, since the check that may run before the actual submit is async and
+  // nothing here is disabled while it's in flight (see checkedSubmissionRef below).
   const buildSubmissionVariables = (conceptIds) => ({
     conceptIds,
     findValue: needsFindValue ? findValue : undefined,
@@ -462,11 +453,9 @@ const BulkActionsEditPage = () => {
     return items
   }
 
-  // Runs the pre-submit check for an existing DetailedVariable/DetailedLocation value this
-  // bulk update would erase -- CMR's bulk-update endpoint has no way to find or set either
-  // one, so the only way a user could otherwise learn about the loss is after the fact.
-  // Submits immediately if the check isn't needed for this field/action type, or finds
-  // nothing to warn about; otherwise shows BulkActionsDetailedKeywordReviewModal instead.
+  // Runs the pre-submit check for a DetailedVariable/DetailedLocation value this bulk update
+  // would erase (CMR's endpoint has no way to find or set either one). Submits immediately
+  // if the check isn't needed or finds nothing; otherwise shows the review modal instead.
   const handleSubmitClick = async () => {
     // Captured now, synchronously, before any of this page's inputs could change out from
     // under the check that's about to run (or the review modal's actions, further below).
@@ -478,10 +467,9 @@ const BulkActionsEditPage = () => {
       return
     }
 
-    // Captured here, not just once losses are found -- nothing on this page is disabled
-    // while the check is in flight, so Target Field could change before it resolves. The
-    // review modal (both its results and error bodies) reads the field back from this ref,
-    // not live updateField, so what it shows always matches what was actually checked.
+    // Captured here, not just once losses are found -- Target Field could change before the
+    // check resolves. The review modal reads the field back from this ref, not live
+    // updateField, so what it shows always matches what was actually checked.
     checkedSubmissionRef.current = submissionVariables
 
     setChecking(true)
@@ -712,12 +700,9 @@ const BulkActionsEditPage = () => {
                   <h3 className="h6 fw-bold mb-0">{updateValueSectionLabel}</h3>
                 </div>
                 <BulkActionsControlledValuePicker
-                  // Platforms/Instruments/Data Centers all render the same underlying
-                  // BulkActionsControlledEntryList, and ADD_TO_EXISTING/FIND_AND_UPDATE on the
-                  // same field only differ by allowMultiple -- without this key, switching
-                  // between any of those reuses that instance and leaks its in-progress,
-                  // not-yet-added pick (BulkActionsControlledEntryList's own pendingEntry)
-                  // into the new field/type instead of starting fresh.
+                  // Platforms/Instruments/Data Centers share the same underlying entry-list
+                  // component -- without this key, switching between them (or between action
+                  // types on the same field) reuses that instance and leaks its pending pick.
                   key={`${updateField}-${updateType}`}
                   fieldConfig={fieldConfig}
                   allowMultiple={!!supportsMultipleUpdateValues}
