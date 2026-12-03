@@ -2621,7 +2621,12 @@ describe('BulkActionsEditPage component', () => {
 
     test('submits immediately, without showing the review modal, when no value would be lost', async () => {
       const { user } = setup({
+        // Listed twice here, and throughout this describe block: GET_COLLECTIONS and
+        // GET_COLLECTIONS_DETAILED_KEYWORDS both select a top-level "collections" field for the
+        // same conceptId, so the cache entry one writes gets overwritten by the other, forcing
+        // a real second fetch.
         additionalMocks: [
+          getCollectionsMock,
           getCollectionsDetailedKeywordsNoLossMock,
           createBulkUpdateScienceClearAllMock
         ]
@@ -2638,7 +2643,7 @@ describe('BulkActionsEditPage component', () => {
 
     test('shows "Checking collections…" while the check is in flight, then the review modal listing the affected collection', async () => {
       const { user } = setup({
-        additionalMocks: [getCollectionsDetailedKeywordsScienceLossDelayedMock]
+        additionalMocks: [getCollectionsMock, getCollectionsDetailedKeywordsScienceLossDelayedMock]
       })
 
       await user.click(screen.getByRole('button', { name: 'Select collection' }))
@@ -2665,7 +2670,7 @@ describe('BulkActionsEditPage component', () => {
 
     test('reports the field actually checked, not a Target Field change made while the check was still running', async () => {
       const { user } = setup({
-        additionalMocks: [getCollectionsDetailedKeywordsScienceLossDelayedMock]
+        additionalMocks: [getCollectionsMock, getCollectionsDetailedKeywordsScienceLossDelayedMock]
       })
 
       await user.click(screen.getByRole('button', { name: 'Select collection' }))
@@ -2783,7 +2788,10 @@ describe('BulkActionsEditPage component', () => {
 
     test('lists a collection with more than one lost keyword in a single row', async () => {
       const { user } = setup({
-        additionalMocks: [getCollectionsDetailedKeywordsTwoLossesSameCollectionMock]
+        additionalMocks: [
+          getCollectionsMock,
+          getCollectionsDetailedKeywordsTwoLossesSameCollectionMock
+        ]
       })
 
       await user.click(screen.getByRole('button', { name: 'Select collection' }))
@@ -2809,7 +2817,7 @@ describe('BulkActionsEditPage component', () => {
 
     test('Copy list copies a tab-separated conceptId/shortName line per lost value', async () => {
       const { user } = setup({
-        additionalMocks: [getCollectionsDetailedKeywordsScienceLossMock]
+        additionalMocks: [getCollectionsMock, getCollectionsDetailedKeywordsScienceLossMock]
       })
 
       await user.click(screen.getByRole('button', { name: 'Select collection' }))
@@ -2835,7 +2843,7 @@ describe('BulkActionsEditPage component', () => {
 
     test('Copy list shows a failure message when the clipboard write rejects', async () => {
       const { user } = setup({
-        additionalMocks: [getCollectionsDetailedKeywordsScienceLossMock]
+        additionalMocks: [getCollectionsMock, getCollectionsDetailedKeywordsScienceLossMock]
       })
 
       vi.spyOn(navigator.clipboard, 'writeText').mockRejectedValueOnce(new Error('Permission denied'))
@@ -2856,6 +2864,7 @@ describe('BulkActionsEditPage component', () => {
     test('runs the check for Find and Remove on Location Keywords too', async () => {
       const { user } = setup({
         additionalMocks: [
+          getCollectionsMock,
           getCollectionsDetailedKeywordsLocationLossMock,
           createBulkUpdateLocationFindAndRemoveMock
         ]
@@ -2887,6 +2896,7 @@ describe('BulkActionsEditPage component', () => {
     test('Submit Anyway submits the bulk update unchanged, keeping the collection selected', async () => {
       const { user } = setup({
         additionalMocks: [
+          getCollectionsMock,
           getCollectionsDetailedKeywordsScienceLossMock,
           createBulkUpdateScienceClearAllMock
         ]
@@ -2909,6 +2919,7 @@ describe('BulkActionsEditPage component', () => {
     test('submits what was actually checked, not a later edit made while the check was still running', async () => {
       const { user } = setup({
         additionalMocks: [
+          getCollectionsMock,
           getCollectionsDetailedKeywordsScienceLossDelayedMock,
           createBulkUpdateScienceClearAllMock
         ]
@@ -2945,7 +2956,7 @@ describe('BulkActionsEditPage component', () => {
 
     test('leaves off "Exclude and submit" when every selected collection is affected, since CMR rejects an empty conceptIds list', async () => {
       const { user } = setup({
-        additionalMocks: [getCollectionsDetailedKeywordsScienceLossMock]
+        additionalMocks: [getCollectionsMock, getCollectionsDetailedKeywordsScienceLossMock]
       })
 
       await user.click(screen.getByRole('button', { name: 'Select collection' }))
@@ -2961,7 +2972,7 @@ describe('BulkActionsEditPage component', () => {
 
     test('Back closes the review modal without submitting', async () => {
       const { user } = setup({
-        additionalMocks: [getCollectionsDetailedKeywordsScienceLossMock]
+        additionalMocks: [getCollectionsMock, getCollectionsDetailedKeywordsScienceLossMock]
       })
 
       await user.click(screen.getByRole('button', { name: 'Select collection' }))
