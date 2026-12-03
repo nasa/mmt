@@ -17,8 +17,8 @@ const DETAILED_KEYWORD_FIELD_CONFIG = {
 }
 
 // Only these update types replace or remove a whole existing entry -- ADD_TO_EXISTING never
-// removes anything, and FIND_AND_UPDATE/FIND_AND_UPDATE_HOME_PAGE_URL aren't offered for
-// either keyword field.
+// removes anything, FIND_AND_UPDATE_HOME_PAGE_URL isn't offered for either keyword field, and
+// FIND_AND_UPDATE's partial merge can't touch either field at all.
 const CHECKED_UPDATE_TYPES = ['CLEAR_ALL_AND_REPLACE', 'FIND_AND_REPLACE', 'FIND_AND_REMOVE']
 
 export const getDetailedKeywordFieldConfig = (updateField) => (

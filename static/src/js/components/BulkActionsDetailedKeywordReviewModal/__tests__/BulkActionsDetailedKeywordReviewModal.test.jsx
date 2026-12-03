@@ -130,7 +130,6 @@ describe('BulkActionsDetailedKeywordReviewModal', () => {
           'EARTH SCIENCE > OCEANS > OCEAN TEMPERATURE > DetailedVariable: Sea Surface Temperature'
         )).toBeInTheDocument()
 
-        // Header row + one row per collection -- not one row per lost keyword entry.
         expect(screen.getAllByRole('row')).toHaveLength(3)
       })
 
@@ -162,7 +161,6 @@ describe('BulkActionsDetailedKeywordReviewModal', () => {
           'EARTH SCIENCE > OCEANS > OCEAN TEMPERATURE > DetailedVariable: Sea Surface Temperature'
         )).toBeInTheDocument()
 
-        // Header row + exactly one data row -- both paths belong to the same collection.
         expect(screen.getAllByRole('row')).toHaveLength(2)
         expect(screen.getAllByText('ShortName1')).toHaveLength(1)
       })
@@ -260,9 +258,6 @@ describe('BulkActionsDetailedKeywordReviewModal', () => {
         expect(await screen.findByRole('button', { name: 'Checkmark Copied' })).toBeInTheDocument()
       })
 
-      // Regression check: this component stays mounted (just hidden) between checks, so
-      // without resetting on Back, the button would still read "Copied" the next time the
-      // modal opens for a different check.
       test('resets to "Copy list" after clicking Back', async () => {
         const { user } = setup()
 
