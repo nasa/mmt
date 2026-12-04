@@ -87,13 +87,16 @@ const EditPageStub = () => {
 }
 
 const setup = ({
-  mocks = [buildTaskMock()],
+  additionalMocks = [],
+  overrideMocks = false,
   initialEntry = '/collections/bulk-actions/BU-1005?providerId=MMT_2'
 } = {}) => {
+  const mocks = [buildTaskMock(), ...additionalMocks]
+
   const user = userEvent.setup()
 
   render(
-    <MockedProvider mocks={mocks}>
+    <MockedProvider mocks={overrideMocks || mocks}>
       <NotificationsContextProvider>
         <Notifications />
         <MemoryRouter initialEntries={[initialEntry]}>
@@ -130,10 +133,7 @@ describe('BulkActionsTaskPage component', () => {
 
   describe('when providerId is missing from the URL', () => {
     test('shows a warning and does not fall back to any other provider source', () => {
-      setup({
-        initialEntry: '/collections/bulk-actions/BU-1005',
-        mocks: []
-      })
+      setup({ initialEntry: '/collections/bulk-actions/BU-1005' })
 
       expect(screen.getByText(/A provider is required to look up this task/)).toBeInTheDocument()
       expect(screen.getByRole('link', { name: 'Bulk Actions' })).toHaveAttribute('href', '/collections/bulk-actions')
@@ -142,7 +142,7 @@ describe('BulkActionsTaskPage component', () => {
 
   test('shows an error message instead of treating a failed lookup as empty', async () => {
     setup({
-      mocks: [
+      overrideMocks: [
         {
           request: {
             query: GET_BULK_UPDATE_COLLECTION_TASK,
@@ -165,7 +165,7 @@ describe('BulkActionsTaskPage component', () => {
   describe('Overall Progress stats', () => {
     test('counts every terminal status toward percent complete, with FAILED and SKIPPED shown separately', async () => {
       setup({
-        mocks: [
+        overrideMocks: [
           buildTaskMock({
             collectionStatuses: [
               {
@@ -207,14 +207,14 @@ describe('BulkActionsTaskPage component', () => {
 
     test('renders the task-level statusMessage when present', async () => {
       setup({
-        mocks: [buildTaskMock({ statusMessage: 'Processing collections…' })]
+        overrideMocks: [buildTaskMock({ statusMessage: 'Processing collections…' })]
       })
 
       expect(await screen.findByText('Processing collections…')).toBeInTheDocument()
     })
 
     test('does not render a statusMessage paragraph when there is none', async () => {
-      setup({ mocks: [buildTaskMock({ statusMessage: null })] })
+      setup({ overrideMocks: [buildTaskMock({ statusMessage: null })] })
 
       await screen.findByText('100% Complete')
       expect(screen.queryByText('Processing collections…')).not.toBeInTheDocument()
@@ -231,7 +231,7 @@ describe('BulkActionsTaskPage component', () => {
 
     test('does not render the button when there are only SKIPPED collections', async () => {
       setup({
-        mocks: [
+        overrideMocks: [
           buildTaskMock({
             collectionStatuses: [
               {
@@ -273,7 +273,7 @@ describe('BulkActionsTaskPage component', () => {
     })
 
     test('New Bulk Update from Failed navigates to the edit page with the failed conceptIds and the original request, using the camelCase field names the edit page expects', async () => {
-      const { user } = setup({ mocks: [failedTaskMock] })
+      const { user } = setup({ overrideMocks: [failedTaskMock] })
 
       const retryButton = await screen.findByRole('button', { name: 'New Bulk Update from Failed' })
       await user.click(retryButton)
@@ -329,9 +329,9 @@ describe('BulkActionsTaskPage component', () => {
 
   describe('Refresh', () => {
     test('refetches the task', async () => {
-      const taskMock = buildTaskMock()
-
-      const { user } = setup({ mocks: [taskMock, taskMock] })
+      // The default mock covers the initial fetch -- this adds a second, identical one for
+      // the refetch Refresh triggers.
+      const { user } = setup({ additionalMocks: [buildTaskMock()] })
 
       await screen.findByText('100% Complete')
 

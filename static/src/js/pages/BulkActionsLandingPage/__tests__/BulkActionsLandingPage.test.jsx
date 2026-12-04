@@ -67,13 +67,16 @@ const buildTasksMock = (providerId, items) => ({
 })
 
 const setup = ({
-  mocks = [],
+  additionalMocks = [],
+  overrideMocks = false,
   initialEntry = '/collections/bulk-actions?providerId=MMT_2'
 } = {}) => {
+  const mocks = [buildTasksMock('MMT_2', []), ...additionalMocks]
+
   const user = userEvent.setup()
 
   render(
-    <MockedProvider mocks={mocks}>
+    <MockedProvider mocks={overrideMocks || mocks}>
       <NotificationsContextProvider>
         <Notifications />
         <MemoryRouter initialEntries={[initialEntry]}>
@@ -92,14 +95,14 @@ const setup = ({
 
 describe('BulkActionsLandingPage component', () => {
   test('renders the page title and subtext', () => {
-    setup({ mocks: [buildTasksMock('MMT_2', [])] })
+    setup()
 
     expect(screen.getByRole('heading', { name: 'Bulk Actions History' })).toBeInTheDocument()
     expect(screen.getByText('View past bulk updates and monitor pending jobs.')).toBeInTheDocument()
   })
 
   test('renders an active breadcrumb for the current page', () => {
-    setup({ mocks: [buildTasksMock('MMT_2', [])] })
+    setup()
 
     expect(screen.getByText('Bulk Actions History', { selector: '.breadcrumb-item.active' }))
       .toBeInTheDocument()
@@ -107,7 +110,7 @@ describe('BulkActionsLandingPage component', () => {
 
   describe('provider selector', () => {
     test('offers every available provider and reflects the one in the URL', () => {
-      setup({ mocks: [buildTasksMock('MMT_2', [])] })
+      setup()
 
       const select = screen.getByRole('combobox', { name: 'Select a Provider' })
 
@@ -116,10 +119,8 @@ describe('BulkActionsLandingPage component', () => {
       expect(screen.getByRole('option', { name: 'MMT_2' })).toBeInTheDocument()
     })
 
-    // Regression test: the URL is this page's only source of truth for the selected
-    // provider, so the dropdown must write straight to it rather than to app context.
-    test('updates the URL providerId to match the dropdown', async () => {
-      const { user } = setup({ mocks: [buildTasksMock('MMT_2', [])] })
+    test('writes a provider change straight to the URL, not just app context, since the URL is this page\'s only source of truth for it', async () => {
+      const { user } = setup()
 
       expect(screen.getByTestId('location-search')).toHaveTextContent('?providerId=MMT_2')
 
@@ -130,7 +131,7 @@ describe('BulkActionsLandingPage component', () => {
     })
 
     test('clears providerId from the URL when selecting "No Provider Selected"', async () => {
-      const { user } = setup({ mocks: [buildTasksMock('MMT_2', [])] })
+      const { user } = setup()
 
       const select = screen.getByRole('combobox', { name: 'Select a Provider' })
       await user.selectOptions(select, '')
@@ -157,7 +158,7 @@ describe('BulkActionsLandingPage component', () => {
 
   describe('Job History', () => {
     test('shows a loading spinner, then the provider-scoped header once loaded', async () => {
-      setup({ mocks: [buildTasksMock('MMT_2', [])] })
+      setup()
 
       expect(screen.getByText(/Loading job history/)).toBeInTheDocument()
       expect(await screen.findByText('Job History: MMT_2')).toBeInTheDocument()
@@ -174,7 +175,7 @@ describe('BulkActionsLandingPage component', () => {
         error: new Error('An error occurred')
       }
 
-      setup({ mocks: [errorMock] })
+      setup({ overrideMocks: [errorMock] })
 
       expect(await screen.findByText(/An error occurred/)).toBeInTheDocument()
       expect(screen.getByText(/Try refreshing the page/)).toBeInTheDocument()
@@ -192,7 +193,7 @@ describe('BulkActionsLandingPage component', () => {
       }
 
       setup({
-        mocks: [errorMock],
+        additionalMocks: [errorMock],
         initialEntry: '/collections/bulk-actions?providerId=NOT_A_REAL_PROVIDER'
       })
 
@@ -202,7 +203,7 @@ describe('BulkActionsLandingPage component', () => {
     })
 
     test('shows an empty-state message when the provider has no jobs', async () => {
-      setup({ mocks: [buildTasksMock('MMT_2', [])] })
+      setup()
 
       expect(await screen.findByText('No bulk update jobs found for this provider.')).toBeInTheDocument()
     })
@@ -221,7 +222,7 @@ describe('BulkActionsLandingPage component', () => {
         ])
       ]
 
-      setup({ mocks })
+      setup({ overrideMocks: mocks })
 
       const jobIdCells = await screen.findAllByRole('link', { name: /BU-100/ })
 
@@ -245,7 +246,7 @@ describe('BulkActionsLandingPage component', () => {
         ])
       ]
 
-      setup({ mocks })
+      setup({ overrideMocks: mocks })
 
       expect(await screen.findByText('All')).toBeInTheDocument()
       expect(screen.getByText('—')).toBeInTheDocument()
@@ -258,7 +259,7 @@ describe('BulkActionsLandingPage component', () => {
           createdAt: `2024-01-${String(index).padStart(2, '0')}T00:00:00.000Z`
         }))
 
-        setup({ mocks: [buildTasksMock('MMT_2', items)] })
+        setup({ overrideMocks: [buildTasksMock('MMT_2', items)] })
 
         // Newest-first: BU-1027 (Jan 27) is page 1's first row, BU-1003 its last (27 - 24).
         expect(await screen.findByRole('link', { name: 'BU-1027' })).toBeInTheDocument()
@@ -280,7 +281,7 @@ describe('BulkActionsLandingPage component', () => {
         }))
 
         const { user } = setup({
-          mocks: [
+          overrideMocks: [
             buildTasksMock('MMT_2', items),
             buildTasksMock('MMT_1', [buildTaskSummary(1)])
           ]
@@ -330,7 +331,7 @@ describe('BulkActionsLandingPage component', () => {
           taskDetailMock
         ]
 
-        const { user } = setup({ mocks })
+        const { user } = setup({ overrideMocks: mocks })
 
         const csvButton = await screen.findByRole('button', { name: 'CSV Report' })
         await user.click(csvButton)
@@ -363,7 +364,7 @@ describe('BulkActionsLandingPage component', () => {
           taskDetailErrorMock
         ]
 
-        const { user } = setup({ mocks })
+        const { user } = setup({ overrideMocks: mocks })
 
         const csvButton = await screen.findByRole('button', { name: 'CSV Report' })
         await user.click(csvButton)
@@ -406,7 +407,7 @@ describe('BulkActionsLandingPage component', () => {
           taskDetailMock
         ]
 
-        const { user } = setup({ mocks })
+        const { user } = setup({ overrideMocks: mocks })
 
         const csvButton = await screen.findByRole('button', { name: 'CSV Report' })
         await user.click(csvButton)

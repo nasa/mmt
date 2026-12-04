@@ -1,24 +1,32 @@
 import React from 'react'
 import { MockedProvider } from '@apollo/client/testing'
 import {
+  act,
+  fireEvent,
   render,
   screen,
-  waitFor
+  waitFor,
+  within
 } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import {
   createRoutesStub,
   Link,
+  Outlet,
   useLocation
 } from 'react-router'
 
 import { GET_COLLECTIONS } from '@/js/operations/queries/getCollections'
+import {
+  GET_COLLECTIONS_DETAILED_KEYWORDS
+} from '@/js/operations/queries/getCollectionsDetailedKeywords'
 import {
   CREATE_BULK_UPDATE_COLLECTION_TASK
 } from '@/js/operations/mutations/createBulkUpdateCollectionTask'
 
 import CollectionSelectionContextProvider from '@/js/providers/CollectionSelectionContextProvider/CollectionSelectionContextProvider'
 import NotificationsContextProvider from '@/js/providers/NotificationsContextProvider/NotificationsContextProvider'
+import CollectionSelectionBar from '@/js/components/CollectionSelectionBar/CollectionSelectionBar'
 import Notifications from '@/js/components/Notifications/Notifications'
 import useCollectionSelectionContext from '@/js/hooks/useCollectionSelectionContext'
 import useControlledKeywords from '@/js/hooks/useControlledKeywords'
@@ -285,6 +293,429 @@ const createBulkUpdateMultipleEntriesMock = {
   }
 }
 
+// Fetches scienceKeywords/locationKeywords for whichever collections are selected,
+// ahead of the actual bulk-update mutation, so the page can warn if an existing
+// DetailedVariable/DetailedLocation value would be lost. Only one collection is selected for most of these.
+const getCollectionsDetailedKeywordsNoLossDelayedMock = {
+  request: {
+    query: GET_COLLECTIONS_DETAILED_KEYWORDS,
+    variables: {
+      params: {
+        conceptId: ['C1-TESTPROV'],
+        limit: 1
+      }
+    }
+  },
+  delay: 50,
+  result: {
+    data: {
+      collections: {
+        items: [
+          {
+            conceptId: 'C1-TESTPROV',
+            shortName: 'ShortName1',
+            version: '1',
+            scienceKeywords: [
+              {
+                category: 'EARTH SCIENCE',
+                topic: 'ATMOSPHERE',
+                term: 'CLOUDS'
+              }
+            ],
+            locationKeywords: []
+          }
+        ]
+      }
+    }
+  }
+}
+
+const getCollectionsDetailedKeywordsNoLossMock = {
+  request: {
+    query: GET_COLLECTIONS_DETAILED_KEYWORDS,
+    variables: {
+      params: {
+        conceptId: ['C1-TESTPROV'],
+        limit: 1
+      }
+    }
+  },
+  result: {
+    data: {
+      collections: {
+        items: [
+          {
+            conceptId: 'C1-TESTPROV',
+            shortName: 'ShortName1',
+            version: '1',
+            scienceKeywords: [
+              {
+                category: 'EARTH SCIENCE',
+                topic: 'ATMOSPHERE',
+                term: 'CLOUDS'
+              }
+            ],
+            locationKeywords: []
+          }
+        ]
+      }
+    }
+  }
+}
+
+const getCollectionsDetailedKeywordsScienceLossMock = {
+  request: {
+    query: GET_COLLECTIONS_DETAILED_KEYWORDS,
+    variables: {
+      params: {
+        conceptId: ['C1-TESTPROV'],
+        limit: 1
+      }
+    }
+  },
+  result: {
+    data: {
+      collections: {
+        items: [
+          {
+            conceptId: 'C1-TESTPROV',
+            shortName: 'ShortName1',
+            version: '1',
+            scienceKeywords: [
+              {
+                category: 'EARTH SCIENCE',
+                topic: 'ATMOSPHERE',
+                term: 'CLOUDS',
+                detailedVariable: 'Cloud Base Height'
+              }
+            ],
+            locationKeywords: []
+          }
+        ]
+      }
+    }
+  }
+}
+
+const getCollectionsDetailedKeywordsScienceLossDelayedMock = {
+  ...getCollectionsDetailedKeywordsScienceLossMock,
+  // 50ms -- long enough to observe the Submit button's "Checking collections…" state
+  // while the request is in flight.
+  delay: 50
+}
+
+const getCollectionsDetailedKeywordsScienceLossNeverResolvesMock = {
+  ...getCollectionsDetailedKeywordsScienceLossMock,
+  // 60 seconds (ms) -- longer than any fake-timer advance a test using this mock makes, so
+  // the check never resolves within the test.
+  delay: 60000
+}
+
+const getCollectionsDetailedKeywordsTwoLossesSameCollectionMock = {
+  request: {
+    query: GET_COLLECTIONS_DETAILED_KEYWORDS,
+    variables: {
+      params: {
+        conceptId: ['C1-TESTPROV'],
+        limit: 1
+      }
+    }
+  },
+  result: {
+    data: {
+      collections: {
+        items: [
+          {
+            conceptId: 'C1-TESTPROV',
+            shortName: 'ShortName1',
+            version: '1',
+            scienceKeywords: [
+              {
+                category: 'EARTH SCIENCE',
+                topic: 'ATMOSPHERE',
+                term: 'CLOUDS',
+                detailedVariable: 'Cloud Base Height'
+              },
+              {
+                category: 'EARTH SCIENCE',
+                topic: 'OCEANS',
+                term: 'OCEAN TEMPERATURE',
+                detailedVariable: 'Sea Surface Temperature'
+              }
+            ],
+            locationKeywords: []
+          }
+        ]
+      }
+    }
+  }
+}
+
+const getCollectionsDetailedKeywordsLocationLossMock = {
+  request: {
+    query: GET_COLLECTIONS_DETAILED_KEYWORDS,
+    variables: {
+      params: {
+        conceptId: ['C1-TESTPROV'],
+        limit: 1
+      }
+    }
+  },
+  result: {
+    data: {
+      collections: {
+        items: [
+          {
+            conceptId: 'C1-TESTPROV',
+            shortName: 'ShortName1',
+            version: '1',
+            scienceKeywords: [],
+            locationKeywords: [
+              {
+                category: 'CONTINENT',
+                type: 'AFRICA',
+                detailedLocation: 'Sahara Desert'
+              }
+            ]
+          }
+        ]
+      }
+    }
+  }
+}
+
+const getCollectionsDetailedKeywordsErrorMock = {
+  request: {
+    query: GET_COLLECTIONS_DETAILED_KEYWORDS,
+    variables: {
+      params: {
+        conceptId: ['C1-TESTPROV'],
+        limit: 1
+      }
+    }
+  },
+  error: new Error('An error occurred')
+}
+
+// For the "Exclude N collections and submit" scenario -- two collections selected, only
+// one (C1) has a value that would be lost.
+const getCollectionsTwoMock = {
+  request: {
+    query: GET_COLLECTIONS,
+    variables: {
+      params: {
+        conceptId: ['C1-TESTPROV', 'C2-TESTPROV'],
+        limit: 2
+      }
+    }
+  },
+  result: {
+    data: {
+      collections: {
+        count: 2,
+        items: [
+          {
+            conceptId: 'C1-TESTPROV',
+            shortName: 'ShortName1',
+            version: '1',
+            title: 'Title1',
+            provider: 'TESTPROV',
+            entryTitle: 'EntryTitle1',
+            revisionId: '1',
+            granules: { count: 0 },
+            tagDefinitions: { items: [] },
+            tags: null,
+            revisionDate: '2024-01-01T00:00:00.000Z'
+          },
+          {
+            conceptId: 'C2-TESTPROV',
+            shortName: 'ShortName2',
+            version: '2',
+            title: 'Title2',
+            provider: 'TESTPROV',
+            entryTitle: 'EntryTitle2',
+            revisionId: '1',
+            granules: { count: 0 },
+            tagDefinitions: { items: [] },
+            tags: null,
+            revisionDate: '2024-01-01T00:00:00.000Z'
+          }
+        ]
+      }
+    }
+  }
+}
+
+// For after excluding C1 and deselecting it -- the selected-collections table refetches
+// for whatever remains selected (C2 alone).
+const getCollectionsSecondOnlyMock = {
+  request: {
+    query: GET_COLLECTIONS,
+    variables: {
+      params: {
+        conceptId: ['C2-TESTPROV'],
+        limit: 1
+      }
+    }
+  },
+  result: {
+    data: {
+      collections: {
+        count: 1,
+        items: [
+          {
+            conceptId: 'C2-TESTPROV',
+            shortName: 'ShortName2',
+            version: '2',
+            title: 'Title2',
+            provider: 'TESTPROV',
+            entryTitle: 'EntryTitle2',
+            revisionId: '1',
+            granules: { count: 0 },
+            tagDefinitions: { items: [] },
+            tags: null,
+            revisionDate: '2024-01-01T00:00:00.000Z'
+          }
+        ]
+      }
+    }
+  }
+}
+
+const getCollectionsDetailedKeywordsTwoMock = {
+  request: {
+    query: GET_COLLECTIONS_DETAILED_KEYWORDS,
+    variables: {
+      params: {
+        conceptId: ['C1-TESTPROV', 'C2-TESTPROV'],
+        limit: 2
+      }
+    }
+  },
+  result: {
+    data: {
+      collections: {
+        items: [
+          {
+            conceptId: 'C1-TESTPROV',
+            shortName: 'ShortName1',
+            version: '1',
+            scienceKeywords: [
+              {
+                category: 'EARTH SCIENCE',
+                topic: 'ATMOSPHERE',
+                term: 'CLOUDS',
+                detailedVariable: 'Cloud Base Height'
+              }
+            ],
+            locationKeywords: []
+          },
+          {
+            conceptId: 'C2-TESTPROV',
+            shortName: 'ShortName2',
+            version: '2',
+            scienceKeywords: [
+              {
+                category: 'EARTH SCIENCE',
+                topic: 'ATMOSPHERE',
+                term: 'CLOUDS'
+              }
+            ],
+            locationKeywords: []
+          }
+        ]
+      }
+    }
+  }
+}
+
+const getCollectionsDetailedKeywordsTwoDelayedMock = {
+  ...getCollectionsDetailedKeywordsTwoMock,
+  // Keeps the check pending long enough to remove a collection from the selection while
+  // it's in flight.
+  delay: 50
+}
+
+const createBulkUpdateScienceClearAllMock = {
+  request: {
+    query: CREATE_BULK_UPDATE_COLLECTION_TASK,
+    variables: {
+      conceptIds: ['C1-TESTPROV'],
+      providerId: 'TESTPROV',
+      updateField: 'SCIENCE_KEYWORDS',
+      updateType: 'CLEAR_ALL_AND_REPLACE',
+      findValue: undefined,
+      updateValue: [
+        {
+          Category: 'EARTH SCIENCE',
+          Topic: 'ATMOSPHERE',
+          Term: 'CLOUDS'
+        }
+      ]
+    }
+  },
+  result: {
+    data: {
+      createBulkUpdateCollectionTask: {
+        taskId: 'BU-4450'
+      }
+    }
+  }
+}
+
+const createBulkUpdateScienceClearAllRemoveFilteredMock = {
+  request: {
+    query: CREATE_BULK_UPDATE_COLLECTION_TASK,
+    variables: {
+      conceptIds: ['C2-TESTPROV'],
+      providerId: 'TESTPROV',
+      updateField: 'SCIENCE_KEYWORDS',
+      updateType: 'CLEAR_ALL_AND_REPLACE',
+      findValue: undefined,
+      updateValue: [
+        {
+          Category: 'EARTH SCIENCE',
+          Topic: 'ATMOSPHERE',
+          Term: 'CLOUDS'
+        }
+      ]
+    }
+  },
+  result: {
+    data: {
+      createBulkUpdateCollectionTask: {
+        taskId: 'BU-4451'
+      }
+    }
+  }
+}
+
+const createBulkUpdateScienceClearAllRemoveFilteredErrorMock = {
+  request: createBulkUpdateScienceClearAllRemoveFilteredMock.request,
+  error: new Error('An error occurred')
+}
+
+const createBulkUpdateLocationFindAndRemoveMock = {
+  request: {
+    query: CREATE_BULK_UPDATE_COLLECTION_TASK,
+    variables: {
+      conceptIds: ['C1-TESTPROV'],
+      providerId: 'TESTPROV',
+      updateField: 'LOCATION_KEYWORDS',
+      updateType: 'FIND_AND_REMOVE',
+      findValue: { Category: 'CONTINENT' },
+      updateValue: undefined
+    }
+  },
+  result: {
+    data: {
+      createBulkUpdateCollectionTask: {
+        taskId: 'BU-4452'
+      }
+    }
+  }
+}
+
 // Pre-selects a single collection by rendering a button that calls the real context's
 // toggleCollectionSelection, mirroring the pattern used by CollectionSelectionBar's tests.
 const PreSelectCollection = () => {
@@ -300,14 +731,19 @@ const PreSelectCollection = () => {
   )
 }
 
-// Rendered outside the routed page content, like CollectionSelectionBar is in production,
-// so the selection context's state can be observed even after navigating away from the
-// edit page.
-const SelectionCountObserver = () => {
-  const { selectedCollections } = useCollectionSelectionContext()
+// A second selectable collection, for tests that need more than one selected collection
+// (e.g. the detailed-keyword pre-submit check's "Exclude N collections and submit" action,
+// which only excludes the affected ones rather than the whole selection).
+const PreSelectSecondCollection = () => {
+  const { toggleCollectionSelection } = useCollectionSelectionContext()
 
   return (
-    <div data-testid="selection-count">{selectedCollections.length}</div>
+    <button
+      type="button"
+      onClick={() => toggleCollectionSelection('C2-TESTPROV', 'TESTPROV')}
+    >
+      Select second collection
+    </button>
   )
 }
 
@@ -321,55 +757,73 @@ const EditPageWithLeaveLink = () => (
   </>
 )
 
+// Mirrors production's Layout, which renders CollectionSelectionBar alongside the routed
+// page content, so a test can confirm the selection survives navigating away from the
+// edit page the same way it does in production.
+const RoutesLayout = () => (
+  <>
+    <Outlet />
+    <CollectionSelectionBar />
+  </>
+)
+
 // A data router stub, rather than a plain MemoryRouter, since BulkActionsEditPage renders
 // BulkActionsEditNavigationGuard, which uses useBlocker -- only supported by data routers.
 const Stub = createRoutesStub([
   {
-    path: '/:type/bulk-actions/edit',
-    Component: EditPageWithLeaveLink
-  },
-  {
-    path: '/:type',
-    Component: () => <div>All Collections page</div>
-  },
-  {
-    path: '/:type/bulk-actions',
-    // Surfaces the search string so a test can confirm Close carries the just-submitted
-    // task's provider -- the landing page now reads providerId from the URL only.
-    Component: () => {
-      const { search } = useLocation()
+    Component: RoutesLayout,
+    children: [
+      {
+        path: '/:type/bulk-actions/edit',
+        Component: EditPageWithLeaveLink
+      },
+      {
+        path: '/:type',
+        Component: () => <div>All Collections page</div>
+      },
+      {
+        path: '/:type/bulk-actions',
+        // Surfaces the search string so a test can confirm Close carries the just-submitted
+        // task's provider -- the landing page now reads providerId from the URL only.
+        Component: () => {
+          const { search } = useLocation()
 
-      return <div>{`Bulk actions landing page${search}`}</div>
-    }
-  },
-  {
-    path: '/:type/bulk-actions/:taskId',
-    // Surfaces the search string so a test can confirm View Job Status carries the task's
-    // own provider, not whatever the app-wide provider context happens to be.
-    Component: () => {
-      const { search } = useLocation()
+          return <div>{`Bulk actions landing page${search}`}</div>
+        }
+      },
+      {
+        path: '/:type/bulk-actions/:taskId',
+        // Surfaces the search string so a test can confirm View Job Status carries the
+        // task's own provider, not whatever the app-wide provider context happens to be.
+        Component: () => {
+          const { search } = useLocation()
 
-      return <div>{`Bulk actions task page${search}`}</div>
-    }
-  },
-  {
-    path: '/404',
-    Component: () => <div>404 page</div>
+          return <div>{`Bulk actions task page${search}`}</div>
+        }
+      },
+      {
+        path: '/404',
+        Component: () => <div>404 page</div>
+      }
+    ]
   }
 ])
 
 const setup = ({
-  mocks = [getCollectionsMock],
+  additionalMocks = [],
+  overrideMocks = false,
   initialEntries = ['/collections/bulk-actions/edit']
 } = {}) => {
+  const mocks = [getCollectionsMock, ...additionalMocks]
+
   const user = userEvent.setup()
 
-  render(
-    <MockedProvider mocks={mocks}>
+  const { unmount } = render(
+    <MockedProvider mocks={overrideMocks || mocks}>
       <NotificationsContextProvider>
         <CollectionSelectionContextProvider>
           <PreSelectCollection />
-          <SelectionCountObserver />
+          <PreSelectSecondCollection />
           <Notifications />
           <Stub initialEntries={initialEntries} />
         </CollectionSelectionContextProvider>
@@ -377,7 +831,10 @@ const setup = ({
     </MockedProvider>
   )
 
-  return { user }
+  return {
+    user,
+    unmount
+  }
 }
 
 const selectFieldAndType = async (user) => {
@@ -457,7 +914,7 @@ describe('BulkActionsEditPage component', () => {
       await user.click(screen.getByRole('button', { name: 'Remove' }))
 
       expect(screen.getByRole('button', { name: 'Undo' })).toBeInTheDocument()
-      expect(screen.getByTestId('selection-count')).toHaveTextContent('0')
+      expect(await screen.findByText('You are configuring an update for 0 collection(s).')).toBeInTheDocument()
 
       // The Undo toast (rendered outside the routed page, as in production) outlives the
       // page itself -- leaving before clicking it exercises exactly that window. Cancel no
@@ -468,7 +925,9 @@ describe('BulkActionsEditPage component', () => {
 
       await user.click(screen.getByRole('button', { name: 'Undo' }))
 
-      expect(screen.getByTestId('selection-count')).toHaveTextContent('0')
+      // CollectionSelectionBar only renders once a collection is selected -- its absence
+      // here confirms the selection was not resurrected.
+      expect(screen.queryByText(/selected from TESTPROV/)).not.toBeInTheDocument()
     })
   })
 
@@ -646,7 +1105,7 @@ describe('BulkActionsEditPage component', () => {
   describe('when some updateValue fields are still at their unfilled skeleton default', () => {
     test('strips them before submitting, instead of sending them alongside the filled-in fields', async () => {
       const { user } = setup({
-        mocks: [getCollectionsMock, createBulkUpdateStrippedMock]
+        additionalMocks: [createBulkUpdateStrippedMock]
       })
 
       await user.click(screen.getByRole('button', { name: 'Select collection' }))
@@ -679,7 +1138,7 @@ describe('BulkActionsEditPage component', () => {
   describe('when a number field is explicitly set to 0', () => {
     test('submits it alongside the other filled-in fields, instead of silently dropping it', async () => {
       const { user } = setup({
-        mocks: [getCollectionsMock, createBulkUpdateInstrumentZeroMock]
+        additionalMocks: [createBulkUpdateInstrumentZeroMock]
       })
 
       await user.click(screen.getByRole('button', { name: 'Select collection' }))
@@ -1579,7 +2038,7 @@ describe('BulkActionsEditPage component', () => {
   describe('when a submission is already in flight', () => {
     test('disables the Submit button so it cannot be clicked again', async () => {
       const { user } = setup({
-        mocks: [getCollectionsMock, createBulkUpdateDelayedMock]
+        additionalMocks: [createBulkUpdateDelayedMock]
       })
 
       await user.click(screen.getByRole('button', { name: 'Select collection' }))
@@ -1607,7 +2066,7 @@ describe('BulkActionsEditPage component', () => {
 
     test('disables the Cancel button, since leaving would not actually stop the submission', async () => {
       const { user } = setup({
-        mocks: [getCollectionsMock, createBulkUpdateDelayedMock]
+        additionalMocks: [createBulkUpdateDelayedMock]
       })
 
       await user.click(screen.getByRole('button', { name: 'Select collection' }))
@@ -1635,7 +2094,7 @@ describe('BulkActionsEditPage component', () => {
   describe('when the bulk update is submitted successfully', () => {
     test('shows the submitted modal with the task id', async () => {
       const { user } = setup({
-        mocks: [getCollectionsMock, createBulkUpdateMock]
+        additionalMocks: [createBulkUpdateMock]
       })
 
       await user.click(screen.getByRole('button', { name: 'Select collection' }))
@@ -1661,9 +2120,9 @@ describe('BulkActionsEditPage component', () => {
       expect(screen.getByText('BU-4439')).toBeInTheDocument()
     })
 
-    test('View Job Status navigates to the task page', async () => {
+    test('View Job Status navigates to the task page, carrying the submitted task\'s own provider', async () => {
       const { user } = setup({
-        mocks: [getCollectionsMock, createBulkUpdateMock]
+        additionalMocks: [createBulkUpdateMock]
       })
 
       await user.click(screen.getByRole('button', { name: 'Select collection' }))
@@ -1685,16 +2144,12 @@ describe('BulkActionsEditPage component', () => {
 
       await user.click(screen.getByRole('button', { name: 'View Job Status' }))
 
-      // Regression check: the task was created under TESTPROV (the selected collection's
-      // provider), so navigating to view it must carry that same provider -- not fall
-      // through to whatever the app-wide provider context happens to be, which can differ
-      // and would otherwise make a just-submitted task fail to load.
       expect(await screen.findByText('Bulk actions task page?providerId=TESTPROV')).toBeInTheDocument()
     })
 
-    test('Close navigates to the bulk actions landing page', async () => {
+    test('Close navigates to the bulk actions landing page, carrying the submitted task\'s own provider', async () => {
       const { user } = setup({
-        mocks: [getCollectionsMock, createBulkUpdateMock]
+        additionalMocks: [createBulkUpdateMock]
       })
 
       await user.click(screen.getByRole('button', { name: 'Select collection' }))
@@ -1716,9 +2171,6 @@ describe('BulkActionsEditPage component', () => {
 
       await user.click(screen.getByRole('button', { name: 'Close' }))
 
-      // Regression check: the landing page now reads providerId from the URL only, so
-      // Close must carry the just-submitted task's provider (TESTPROV) rather than
-      // dropping it and leaving the page on "No Provider Selected".
       expect(await screen.findByText('Bulk actions landing page?providerId=TESTPROV')).toBeInTheDocument()
     })
   })
@@ -1726,7 +2178,7 @@ describe('BulkActionsEditPage component', () => {
   describe('when the bulk update submission fails', () => {
     test('shows an error notification and calls errorLogger', async () => {
       const { user } = setup({
-        mocks: [getCollectionsMock, createBulkUpdateErrorMock]
+        additionalMocks: [createBulkUpdateErrorMock]
       })
 
       await user.click(screen.getByRole('button', { name: 'Select collection' }))
@@ -1800,18 +2252,18 @@ describe('BulkActionsEditPage component', () => {
 
       await user.click(screen.getByRole('button', { name: 'Select collection' }))
       await selectFieldAndType(user)
-      expect(screen.getByTestId('selection-count')).toHaveTextContent('1')
+      expect(await screen.findByText('You are configuring an update for 1 collection(s).')).toBeInTheDocument()
 
       await user.click(screen.getByRole('button', { name: 'Cancel' }))
 
-      expect(screen.getByTestId('selection-count')).toHaveTextContent('1')
+      expect(screen.getByText('You are configuring an update for 1 collection(s).')).toBeInTheDocument()
     })
   })
 
   describe('when leaving the page after a successful submit', () => {
     test('clears the collection selection', async () => {
       const { user } = setup({
-        mocks: [getCollectionsMock, createBulkUpdateMock]
+        additionalMocks: [createBulkUpdateMock]
       })
 
       await user.click(screen.getByRole('button', { name: 'Select collection' }))
@@ -1834,7 +2286,9 @@ describe('BulkActionsEditPage component', () => {
       await user.click(screen.getByRole('button', { name: 'Close' }))
       await screen.findByText(/Bulk actions landing page/)
 
-      expect(screen.getByTestId('selection-count')).toHaveTextContent('0')
+      // CollectionSelectionBar only renders once a collection is selected -- its absence
+      // here confirms the selection was cleared.
+      expect(screen.queryByText(/selected from TESTPROV/)).not.toBeInTheDocument()
     })
   })
 
@@ -1888,7 +2342,7 @@ describe('BulkActionsEditPage component', () => {
 
     test('submits the constructed ContactInformation payload when a url is provided', async () => {
       const { user } = setup({
-        mocks: [getCollectionsMock, createBulkUpdateHomePageUrlMock]
+        additionalMocks: [createBulkUpdateHomePageUrlMock]
       })
 
       await user.click(screen.getByRole('button', { name: 'Select collection' }))
@@ -1904,7 +2358,7 @@ describe('BulkActionsEditPage component', () => {
 
     test('allows submitting with a blank url, to remove the existing home page url', async () => {
       const { user } = setup({
-        mocks: [getCollectionsMock, createBulkUpdateHomePageUrlRemovalMock]
+        additionalMocks: [createBulkUpdateHomePageUrlRemovalMock]
       })
 
       await user.click(screen.getByRole('button', { name: 'Select collection' }))
@@ -1924,7 +2378,7 @@ describe('BulkActionsEditPage component', () => {
   describe('when the action type supports multiple update value entries', () => {
     test('allows adding more than one entry and submits an array when more than one is filled in', async () => {
       const { user } = setup({
-        mocks: [getCollectionsMock, createBulkUpdateMultipleEntriesMock]
+        additionalMocks: [createBulkUpdateMultipleEntriesMock]
       })
 
       await user.click(screen.getByRole('button', { name: 'Select collection' }))
@@ -2071,7 +2525,7 @@ describe('BulkActionsEditPage component', () => {
 
     test('pre-fills the selected collection, field, action type, find value, and update value', async () => {
       setup({
-        mocks: [retryCollectionMock],
+        overrideMocks: [retryCollectionMock],
         initialEntries: [
           buildRetryInitialEntry({
             updateField: 'DATA_CENTERS',
@@ -2085,7 +2539,7 @@ describe('BulkActionsEditPage component', () => {
         ]
       })
 
-      expect(screen.getByTestId('selection-count')).toHaveTextContent('1')
+      expect(screen.getByText('You are configuring an update for 1 collection(s).')).toBeInTheDocument()
       expect(await screen.findByText('ShortName9')).toBeInTheDocument()
 
       expect(screen.getByLabelText('Target Field')).toHaveValue('DATA_CENTERS')
@@ -2104,7 +2558,7 @@ describe('BulkActionsEditPage component', () => {
 
     test('pre-fills the Home Page URL field for FIND_AND_UPDATE_HOME_PAGE_URL', async () => {
       setup({
-        mocks: [retryCollectionMock],
+        overrideMocks: [retryCollectionMock],
         initialEntries: [
           buildRetryInitialEntry({
             updateField: 'DATA_CENTERS',
@@ -2130,7 +2584,7 @@ describe('BulkActionsEditPage component', () => {
 
     test('selects the collections but leaves Target Field/Action Type blank with a notification when the retried field or type no longer resolves', async () => {
       setup({
-        mocks: [retryCollectionMock],
+        overrideMocks: [retryCollectionMock],
         initialEntries: [
           buildRetryInitialEntry({
             updateField: 'NO_LONGER_SUPPORTED_FIELD',
@@ -2141,7 +2595,7 @@ describe('BulkActionsEditPage component', () => {
         ]
       })
 
-      expect(screen.getByTestId('selection-count')).toHaveTextContent('1')
+      expect(await screen.findByText('You are configuring an update for 1 collection(s).')).toBeInTheDocument()
 
       expect(
         await screen.findByText("This job's update field or action type is no longer available -- choose a new one.")
@@ -2149,6 +2603,532 @@ describe('BulkActionsEditPage component', () => {
 
       expect(screen.getByLabelText('Target Field')).toHaveValue('')
       expect(screen.getByLabelText('Action Type')).toHaveValue('')
+    })
+  })
+
+  describe('the DetailedVariable/DetailedLocation pre-submit check', () => {
+    const selectScienceClearAll = async (user) => {
+      await user.selectOptions(screen.getByLabelText('Action Type'), 'CLEAR_ALL_AND_REPLACE')
+      await user.selectOptions(screen.getByLabelText('Target Field'), 'SCIENCE_KEYWORDS')
+      await fillUpdateValueJson(user, [
+        {
+          Category: 'EARTH SCIENCE',
+          Topic: 'ATMOSPHERE',
+          Term: 'CLOUDS'
+        }
+      ])
+    }
+
+    test('submits immediately, without showing the review modal, when no value would be lost', async () => {
+      const { user } = setup({
+        // Listed twice here, and throughout this describe block: GET_COLLECTIONS and
+        // GET_COLLECTIONS_DETAILED_KEYWORDS both select a top-level "collections" field for the
+        // same conceptId, so the cache entry one writes gets overwritten by the other, forcing
+        // a real second fetch.
+        additionalMocks: [
+          getCollectionsMock,
+          getCollectionsDetailedKeywordsNoLossMock,
+          createBulkUpdateScienceClearAllMock
+        ]
+      })
+
+      await user.click(screen.getByRole('button', { name: 'Select collection' }))
+      await selectScienceClearAll(user)
+
+      await user.click(screen.getByRole('button', { name: 'Submit Bulk Action' }))
+
+      expect(await screen.findByText('Bulk Update Submitted')).toBeInTheDocument()
+      expect(screen.queryByText('Review Before Submitting')).not.toBeInTheDocument()
+    })
+
+    test('shows "Checking collections…" while the check is in flight, then the review modal listing the affected collection', async () => {
+      const { user } = setup({
+        additionalMocks: [getCollectionsMock, getCollectionsDetailedKeywordsScienceLossDelayedMock]
+      })
+
+      await user.click(screen.getByRole('button', { name: 'Select collection' }))
+      await selectScienceClearAll(user)
+
+      const submitButton = screen.getByRole('button', { name: 'Submit Bulk Action' })
+
+      await user.click(submitButton)
+
+      expect(screen.getByRole('button', { name: 'Checking collections…' })).toBeDisabled()
+
+      const dialog = await screen.findByRole('dialog')
+
+      expect(within(dialog).getByText('Review Before Submitting')).toBeInTheDocument()
+      expect(within(dialog).getByText(
+        '1 of 1 selected collections have DetailedVariable values that this update will permanently remove.'
+      )).toBeInTheDocument()
+
+      expect(within(dialog).getByText('ShortName1')).toBeInTheDocument()
+      expect(within(dialog).getByText(
+        'EARTH SCIENCE > ATMOSPHERE > CLOUDS > DetailedVariable: Cloud Base Height'
+      )).toBeInTheDocument()
+    })
+
+    test('reports the field actually checked, not a Target Field change made while the check was still running', async () => {
+      const { user } = setup({
+        additionalMocks: [getCollectionsMock, getCollectionsDetailedKeywordsScienceLossDelayedMock]
+      })
+
+      await user.click(screen.getByRole('button', { name: 'Select collection' }))
+      await selectScienceClearAll(user)
+
+      await user.click(screen.getByRole('button', { name: 'Submit Bulk Action' }))
+
+      expect(screen.getByRole('button', { name: 'Checking collections…' })).toBeDisabled()
+
+      await user.selectOptions(screen.getByLabelText('Target Field'), 'LOCATION_KEYWORDS')
+
+      const dialog = await screen.findByRole('dialog')
+
+      expect(within(dialog).getByText(
+        '1 of 1 selected collections have DetailedVariable values that this update will permanently remove.'
+      )).toBeInTheDocument()
+
+      expect(within(dialog).queryByText(/DetailedLocation/)).not.toBeInTheDocument()
+    })
+
+    test('does not submit after the page unmounts while the check is still in flight', async () => {
+      const { user, unmount } = setup({
+        additionalMocks: [getCollectionsDetailedKeywordsNoLossDelayedMock]
+      })
+
+      await user.click(screen.getByRole('button', { name: 'Select collection' }))
+      await selectScienceClearAll(user)
+
+      await user.click(screen.getByRole('button', { name: 'Submit Bulk Action' }))
+
+      expect(screen.getByRole('button', { name: 'Checking collections…' })).toBeDisabled()
+
+      unmount()
+
+      // Longer than the mock's delay -- if the (unguarded) check went on to call
+      // handleSubmit, this is enough time for the mutation to attempt and fail (no
+      // CREATE_BULK_UPDATE_COLLECTION_TASK mock was provided for it to match), which would
+      // reach its onError and call errorLogger.
+      await new Promise((resolve) => { setTimeout(resolve, 100) })
+
+      expect(errorLogger).not.toHaveBeenCalledWith(
+        expect.anything(),
+        'Bulk Actions Edit Page: createBulkUpdateCollectionTask Mutation'
+      )
+    })
+
+    test('reports the selection size actually checked, not a Remove made while the check was still running', async () => {
+      const { user } = setup({
+        additionalMocks: [
+          getCollectionsTwoMock,
+          getCollectionsDetailedKeywordsTwoDelayedMock
+        ]
+      })
+
+      await user.click(screen.getByRole('button', { name: 'Select collection' }))
+      await user.click(screen.getByRole('button', { name: 'Select second collection' }))
+      await screen.findByText('ShortName2')
+
+      await selectScienceClearAll(user)
+
+      await user.click(screen.getByRole('button', { name: 'Submit Bulk Action' }))
+
+      expect(screen.getByRole('button', { name: 'Checking collections…' })).toBeDisabled()
+
+      const secondCollectionRow = screen.getAllByRole('row')
+        .find((row) => row.textContent.includes('ShortName2'))
+
+      await user.click(within(secondCollectionRow).getByRole('button', { name: 'Remove' }))
+
+      expect(await screen.findByText('You are configuring an update for 1 collection(s).'))
+        .toBeInTheDocument()
+
+      const dialog = await screen.findByRole('dialog')
+
+      expect(within(dialog).getByText(
+        '1 of 2 selected collections have DetailedVariable values that this update will permanently remove.'
+      )).toBeInTheDocument()
+    })
+
+    describe('when the check takes a long time', () => {
+      afterEach(() => {
+        vi.useRealTimers()
+      })
+
+      test('escalates the Submit button text, then shows a hint about large selections', async () => {
+        const { user } = setup({
+          additionalMocks: [getCollectionsDetailedKeywordsScienceLossNeverResolvesMock]
+        })
+
+        await user.click(screen.getByRole('button', { name: 'Select collection' }))
+        await selectScienceClearAll(user)
+
+        // Switched to fake timers only now, and clicked via fireEvent rather than user.click
+        // below -- userEvent's own internal delays would otherwise hang against them.
+        vi.useFakeTimers()
+
+        fireEvent.click(screen.getByRole('button', { name: 'Submit Bulk Action' }))
+
+        expect(screen.getByRole('button', { name: 'Checking collections…' })).toBeInTheDocument()
+        expect(screen.queryByText(/can take longer for large selections/)).not.toBeInTheDocument()
+
+        await act(() => vi.advanceTimersByTimeAsync(5000))
+
+        expect(screen.getByRole('button', { name: 'Still Checking…' })).toBeInTheDocument()
+        expect(screen.queryByText(/can take longer for large selections/)).not.toBeInTheDocument()
+
+        await act(() => vi.advanceTimersByTimeAsync(5000))
+
+        expect(screen.getByRole('button', { name: 'Still Checking…' })).toBeInTheDocument()
+        expect(screen.getByText(
+          'This step can take longer for large selections…'
+        )).toBeInTheDocument()
+      })
+    })
+
+    test('lists a collection with more than one lost keyword in a single row', async () => {
+      const { user } = setup({
+        additionalMocks: [
+          getCollectionsMock,
+          getCollectionsDetailedKeywordsTwoLossesSameCollectionMock
+        ]
+      })
+
+      await user.click(screen.getByRole('button', { name: 'Select collection' }))
+      await selectScienceClearAll(user)
+
+      await user.click(screen.getByRole('button', { name: 'Submit Bulk Action' }))
+
+      const dialog = await screen.findByRole('dialog')
+
+      expect(within(dialog).getByText(
+        'EARTH SCIENCE > ATMOSPHERE > CLOUDS > DetailedVariable: Cloud Base Height'
+      )).toBeInTheDocument()
+
+      expect(within(dialog).getByText(
+        'EARTH SCIENCE > OCEANS > OCEAN TEMPERATURE > DetailedVariable: Sea Surface Temperature'
+      )).toBeInTheDocument()
+
+      // Header row + exactly one data row -- both lost keywords belong to the same
+      // collection, so they appear in one row's Keyword Path cell, not two separate rows.
+      expect(within(dialog).getAllByRole('row')).toHaveLength(2)
+      expect(within(dialog).getAllByText('ShortName1')).toHaveLength(1)
+    })
+
+    test('Copy list copies a tab-separated conceptId/shortName line per lost value', async () => {
+      const { user } = setup({
+        additionalMocks: [getCollectionsMock, getCollectionsDetailedKeywordsScienceLossMock]
+      })
+
+      await user.click(screen.getByRole('button', { name: 'Select collection' }))
+      await selectScienceClearAll(user)
+
+      await user.click(screen.getByRole('button', { name: 'Submit Bulk Action' }))
+
+      const dialog = await screen.findByRole('dialog')
+
+      // Accessible name combines the icon's aria-label with the visible text ("Copy" +
+      // "Copy list"), same as the swapped-in state after copying ("Checkmark" + "Copied").
+      await user.click(within(dialog).getByRole('button', { name: 'Copy Copy list' }))
+
+      expect(await navigator.clipboard.readText()).toBe(
+        [
+          'Concept ID\tShort Name',
+          'C1-TESTPROV\tShortName1'
+        ].join('\n')
+      )
+
+      expect(within(dialog).getByRole('button', { name: 'Checkmark Copied' })).toBeInTheDocument()
+    })
+
+    test('Copy list shows a failure message when the clipboard write rejects', async () => {
+      const { user } = setup({
+        additionalMocks: [getCollectionsMock, getCollectionsDetailedKeywordsScienceLossMock]
+      })
+
+      vi.spyOn(navigator.clipboard, 'writeText').mockRejectedValueOnce(new Error('Permission denied'))
+
+      await user.click(screen.getByRole('button', { name: 'Select collection' }))
+      await selectScienceClearAll(user)
+
+      await user.click(screen.getByRole('button', { name: 'Submit Bulk Action' }))
+
+      const dialog = await screen.findByRole('dialog')
+
+      await user.click(within(dialog).getByRole('button', { name: 'Copy Copy list' }))
+
+      expect(await within(dialog).findByText('Unable to copy the list. Try again.')).toBeInTheDocument()
+      expect(within(dialog).getByRole('button', { name: 'Copy Copy list' })).toBeInTheDocument()
+    })
+
+    test('runs the check for Find and Remove on Location Keywords too', async () => {
+      const { user } = setup({
+        additionalMocks: [
+          getCollectionsMock,
+          getCollectionsDetailedKeywordsLocationLossMock,
+          createBulkUpdateLocationFindAndRemoveMock
+        ]
+      })
+
+      await user.click(screen.getByRole('button', { name: 'Select collection' }))
+      await user.selectOptions(screen.getByLabelText('Action Type'), 'FIND_AND_REMOVE')
+      await user.selectOptions(screen.getByLabelText('Target Field'), 'LOCATION_KEYWORDS')
+
+      await user.type(
+        screen.getByLabelText('Category', { selector: '#bulk-actions-find-value_Category' }),
+        'CONTINENT'
+      )
+
+      await user.click(screen.getByRole('button', { name: 'Submit Bulk Action' }))
+
+      const dialog = await screen.findByRole('dialog')
+
+      expect(within(dialog).getByText(
+        '1 of 1 selected collections have DetailedLocation values that this update will permanently remove.'
+      )).toBeInTheDocument()
+
+      await user.click(within(dialog).getByRole('button', { name: 'Submit Anyway' }))
+
+      expect(await screen.findByText('Bulk Update Submitted')).toBeInTheDocument()
+      expect(screen.getByText('BU-4452')).toBeInTheDocument()
+    })
+
+    test('Submit Anyway submits the bulk update unchanged, keeping the collection selected', async () => {
+      const { user } = setup({
+        additionalMocks: [
+          getCollectionsMock,
+          getCollectionsDetailedKeywordsScienceLossMock,
+          createBulkUpdateScienceClearAllMock
+        ]
+      })
+
+      await user.click(screen.getByRole('button', { name: 'Select collection' }))
+      await selectScienceClearAll(user)
+
+      await user.click(screen.getByRole('button', { name: 'Submit Bulk Action' }))
+
+      const dialog = await screen.findByRole('dialog')
+
+      await user.click(within(dialog).getByRole('button', { name: 'Submit Anyway' }))
+
+      expect(await screen.findByText('Bulk Update Submitted')).toBeInTheDocument()
+      expect(screen.getByText('BU-4450')).toBeInTheDocument()
+      expect(screen.getByText('You are configuring an update for 1 collection(s).')).toBeInTheDocument()
+    })
+
+    test('submits what was actually checked, not a later edit made while the check was still running', async () => {
+      const { user } = setup({
+        additionalMocks: [
+          getCollectionsMock,
+          getCollectionsDetailedKeywordsScienceLossDelayedMock,
+          createBulkUpdateScienceClearAllMock
+        ]
+      })
+
+      await user.click(screen.getByRole('button', { name: 'Select collection' }))
+      await selectScienceClearAll(user)
+
+      await user.click(screen.getByRole('button', { name: 'Submit Bulk Action' }))
+
+      expect(screen.getByRole('button', { name: 'Checking collections…' })).toBeDisabled()
+
+      // Nothing disables the Update value editor while the check is in flight -- edit it
+      // now, before the review modal appears, to prove the eventual submission still uses
+      // what was actually checked rather than this later edit.
+      await fillUpdateValueJson(user, [
+        {
+          Category: 'EARTH SCIENCE',
+          Topic: 'OCEANS',
+          Term: 'SALINITY'
+        }
+      ])
+
+      const dialog = await screen.findByRole('dialog')
+
+      await user.click(within(dialog).getByRole('button', { name: 'Submit Anyway' }))
+
+      // CreateBulkUpdateScienceClearAllMock only matches the original (checked) updateValue
+      // -- if the edit above leaked into the submission instead, no mock would match and
+      // this would never resolve.
+      expect(await screen.findByText('Bulk Update Submitted')).toBeInTheDocument()
+      expect(screen.getByText('BU-4450')).toBeInTheDocument()
+    })
+
+    test('leaves off "Exclude and submit" when every selected collection is affected, since CMR rejects an empty conceptIds list', async () => {
+      const { user } = setup({
+        additionalMocks: [getCollectionsMock, getCollectionsDetailedKeywordsScienceLossMock]
+      })
+
+      await user.click(screen.getByRole('button', { name: 'Select collection' }))
+      await selectScienceClearAll(user)
+
+      await user.click(screen.getByRole('button', { name: 'Submit Bulk Action' }))
+
+      const dialog = await screen.findByRole('dialog')
+
+      expect(within(dialog).queryByRole('button', { name: /collection.*and submit/ })).not.toBeInTheDocument()
+      expect(within(dialog).getByRole('button', { name: 'Submit Anyway' })).toBeInTheDocument()
+    })
+
+    test('Back closes the review modal without submitting', async () => {
+      const { user } = setup({
+        additionalMocks: [getCollectionsMock, getCollectionsDetailedKeywordsScienceLossMock]
+      })
+
+      await user.click(screen.getByRole('button', { name: 'Select collection' }))
+      await selectScienceClearAll(user)
+
+      await user.click(screen.getByRole('button', { name: 'Submit Bulk Action' }))
+
+      const dialog = await screen.findByRole('dialog')
+
+      await user.click(within(dialog).getByRole('button', { name: 'Back' }))
+
+      expect(screen.queryByText('Review Before Submitting')).not.toBeInTheDocument()
+      expect(screen.queryByText('Bulk Update Submitted')).not.toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Submit Bulk Action' })).not.toBeDisabled()
+    })
+
+    describe('Exclude and submit', () => {
+      test('excludes the affected collection, deselects it, and submits the rest', async () => {
+        const { user } = setup({
+          overrideMocks: [
+            getCollectionsMock,
+            getCollectionsTwoMock,
+            getCollectionsTwoMock,
+            getCollectionsDetailedKeywordsTwoMock,
+            createBulkUpdateScienceClearAllRemoveFilteredMock,
+            getCollectionsSecondOnlyMock
+          ]
+        })
+
+        await user.click(screen.getByRole('button', { name: 'Select collection' }))
+        await user.click(screen.getByRole('button', { name: 'Select second collection' }))
+        await selectScienceClearAll(user)
+
+        await user.click(screen.getByRole('button', { name: 'Submit Bulk Action' }))
+
+        const dialog = await screen.findByRole('dialog')
+
+        expect(within(dialog).getByText(
+          '1 of 2 selected collections have DetailedVariable values that this update will permanently remove.'
+        )).toBeInTheDocument()
+
+        await user.click(within(dialog).getByRole('button', { name: 'Exclude 1 collection and submit' }))
+
+        expect(await screen.findByText('Bulk Update Submitted')).toBeInTheDocument()
+        expect(screen.getByText('BU-4451')).toBeInTheDocument()
+        expect(screen.getByText('You are configuring an update for 1 collection(s).')).toBeInTheDocument()
+      })
+
+      describe('when the submission fails', () => {
+        test('keeps the excluded collection selected, since deselecting early would leave no way to undo', async () => {
+          const { user } = setup({
+            overrideMocks: [
+              getCollectionsMock,
+              getCollectionsTwoMock,
+              getCollectionsTwoMock,
+              getCollectionsDetailedKeywordsTwoMock,
+              createBulkUpdateScienceClearAllRemoveFilteredErrorMock
+            ]
+          })
+
+          await user.click(screen.getByRole('button', { name: 'Select collection' }))
+          await user.click(screen.getByRole('button', { name: 'Select second collection' }))
+          await selectScienceClearAll(user)
+
+          await user.click(screen.getByRole('button', { name: 'Submit Bulk Action' }))
+
+          const dialog = await screen.findByRole('dialog')
+
+          await user.click(within(dialog).getByRole('button', { name: 'Exclude 1 collection and submit' }))
+
+          expect(await screen.findByText('Error submitting bulk update')).toBeInTheDocument()
+          expect(screen.queryByText('Bulk Update Submitted')).not.toBeInTheDocument()
+          expect(screen.getByText('You are configuring an update for 2 collection(s).')).toBeInTheDocument()
+        })
+      })
+    })
+
+    test('shows an error modal offering only Back when the check itself fails', async () => {
+      const { user } = setup({
+        additionalMocks: [getCollectionsDetailedKeywordsErrorMock]
+      })
+
+      await user.click(screen.getByRole('button', { name: 'Select collection' }))
+      await selectScienceClearAll(user)
+
+      await user.click(screen.getByRole('button', { name: 'Submit Bulk Action' }))
+
+      const dialog = await screen.findByRole('dialog')
+
+      expect(within(dialog).getByText(
+        "We couldn't check the selected collections for DetailedVariable values."
+      )).toBeInTheDocument()
+
+      expect(within(dialog).getByRole('button', { name: 'Back' })).toBeInTheDocument()
+      expect(within(dialog).queryByRole('button', { name: 'Submit Anyway' })).not.toBeInTheDocument()
+
+      expect(errorLogger).toHaveBeenCalledWith(
+        expect.any(Error),
+        'Bulk Actions Edit Page: detailed keyword pre-submit check'
+      )
+
+      await user.click(within(dialog).getByRole('button', { name: 'Back' }))
+
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    })
+
+    test('does not run the check for ADD_TO_EXISTING, since nothing is ever removed', async () => {
+      const createBulkUpdateScienceAddMock = {
+        request: {
+          query: CREATE_BULK_UPDATE_COLLECTION_TASK,
+          variables: {
+            conceptIds: ['C1-TESTPROV'],
+            providerId: 'TESTPROV',
+            updateField: 'SCIENCE_KEYWORDS',
+            updateType: 'ADD_TO_EXISTING',
+            findValue: undefined,
+            updateValue: [
+              {
+                Category: 'EARTH SCIENCE',
+                Topic: 'ATMOSPHERE',
+                Term: 'CLOUDS'
+              }
+            ]
+          }
+        },
+        result: {
+          data: {
+            createBulkUpdateCollectionTask: {
+              taskId: 'BU-4453'
+            }
+          }
+        }
+      }
+
+      const { user } = setup({
+        // Deliberately no GET_COLLECTIONS_DETAILED_KEYWORDS mock -- if the check ran
+        // anyway, the missing mock would surface as the check-failed error modal here
+        // instead of submitting.
+        additionalMocks: [createBulkUpdateScienceAddMock]
+      })
+
+      await user.click(screen.getByRole('button', { name: 'Select collection' }))
+      await user.selectOptions(screen.getByLabelText('Action Type'), 'ADD_TO_EXISTING')
+      await user.selectOptions(screen.getByLabelText('Target Field'), 'SCIENCE_KEYWORDS')
+      await fillUpdateValueJson(user, [
+        {
+          Category: 'EARTH SCIENCE',
+          Topic: 'ATMOSPHERE',
+          Term: 'CLOUDS'
+        }
+      ])
+
+      await user.click(screen.getByRole('button', { name: 'Submit Bulk Action' }))
+
+      expect(await screen.findByText('Bulk Update Submitted')).toBeInTheDocument()
+      expect(screen.queryByText('Review Before Submitting')).not.toBeInTheDocument()
     })
   })
 })

@@ -3,7 +3,7 @@ import React, {
   useRef,
   useState
 } from 'react'
-import { useMutation } from '@apollo/client'
+import { useLazyQuery, useMutation } from '@apollo/client'
 import {
   Navigate,
   useLocation,
@@ -21,6 +21,7 @@ import { FaInfoCircle } from 'react-icons/fa'
 
 import Button from '@/js/components/Button/Button'
 import BulkActionsControlledValuePicker from '@/js/components/BulkActionsControlledValuePicker/BulkActionsControlledValuePicker'
+import BulkActionsDetailedKeywordReviewModal from '@/js/components/BulkActionsDetailedKeywordReviewModal/BulkActionsDetailedKeywordReviewModal'
 import BulkActionsEditNavigationGuard from '@/js/components/BulkActionsEditNavigationGuard/BulkActionsEditNavigationGuard'
 import BulkActionsFindValueForm from '@/js/components/BulkActionsFindValueForm/BulkActionsFindValueForm'
 import BulkActionsSelectedConcepts from '@/js/components/BulkActionsSelectedConcepts/BulkActionsSelectedConcepts'
@@ -45,15 +46,26 @@ import useNotificationsContext from '@/js/hooks/useNotificationsContext'
 import {
   CREATE_BULK_UPDATE_COLLECTION_TASK
 } from '@/js/operations/mutations/createBulkUpdateCollectionTask'
+import {
+  GET_COLLECTIONS_DETAILED_KEYWORDS
+} from '@/js/operations/queries/getCollectionsDetailedKeywords'
 
 import buildDataCenterHomePageUrlUpdateValue from '@/js/utils/buildDataCenterHomePageUrlUpdateValue'
 import buildUpdateValueJsonSchema from '@/js/utils/buildUpdateValueJsonSchema'
 import buildUpdateValueJsonSkeleton from '@/js/utils/buildUpdateValueJsonSkeleton'
 import errorLogger from '@/js/utils/errorLogger'
+import findDetailedKeywordLosses, {
+  getDetailedKeywordFieldConfig,
+  isDetailedKeywordCheckNeeded
+} from '@/js/utils/findDetailedKeywordLosses'
 import getUpdateValueJsonErrors from '@/js/utils/getUpdateValueJsonErrors'
 import stripUnfilledUpdateValueFields from '@/js/utils/stripUnfilledUpdateValueFields'
 
 const HOME_PAGE_URL_TYPE = 'FIND_AND_UPDATE_HOME_PAGE_URL'
+
+// 2000 because that's CMR's own page_size limit -- this query's `limit` maps directly to
+// it, and cmr-graphql silently truncates rather than erroring above it.
+const CONCEPT_ID_CHUNK_SIZE = 2000
 
 // Labeled per the actual effect of each update type, not just whether it needs a find value:
 // ADD_TO_EXISTING adds; CLEAR_ALL_AND_REPLACE and FIND_AND_REPLACE replace the whole entry;
@@ -111,13 +123,37 @@ const BulkActionsEditPage = () => {
   const [updateValueJson, setUpdateValueJson] = useState('{}')
   const [homePageUrl, setHomePageUrl] = useState('')
   const [taskId, setTaskId] = useState(null)
-  // Captured alongside taskId at submission time, rather than read live from
-  // selectedProvider when View Job Status is clicked -- selectedCollections (and so
-  // selectedProvider) can still change while the submitted modal is showing (e.g. an Undo
-  // toast from a pre-submit removal), which would otherwise risk navigating with a stale
-  // or null providerId for a task that was actually submitted under a different one.
+  // Captured at submission time rather than read live -- selectedProvider can still change
+  // while the submitted modal is showing (e.g. an Undo toast), which would otherwise risk
+  // navigating with a stale or null providerId for a task submitted under a different one.
   const [submittedProviderId, setSubmittedProviderId] = useState(null)
   const [showSubmittedModal, setShowSubmittedModal] = useState(false)
+
+  const [checking, setChecking] = useState(false)
+  const [isStillChecking, setIsStillChecking] = useState(false)
+  const [showsLongCheckHint, setShowsLongCheckHint] = useState(false)
+  const [checkFailed, setCheckFailed] = useState(false)
+  const [keywordLosses, setKeywordLosses] = useState(null)
+  const [showReviewModal, setShowReviewModal] = useState(false)
+
+  // The pre-submit check's two duration thresholds -- "Still Checking…" at 5s, and the
+  // muted "large selections" hint at 10s, both reset once the check finishes.
+  useEffect(() => {
+    if (!checking) {
+      setIsStillChecking(false)
+      setShowsLongCheckHint(false)
+
+      return undefined
+    }
+
+    const stillCheckingTimeout = setTimeout(() => setIsStillChecking(true), 5000)
+    const longCheckHintTimeout = setTimeout(() => setShowsLongCheckHint(true), 10000)
+
+    return () => {
+      clearTimeout(stillCheckingTimeout)
+      clearTimeout(longCheckHintTimeout)
+    }
+  }, [checking])
 
   // Read in the Undo action's onClick instead of closed over, so it reflects whatever
   // selection exists by the time the user clicks Undo rather than the one at remove time.
@@ -133,6 +169,11 @@ const BulkActionsEditPage = () => {
   // seconds -- checked by the Undo action below so it doesn't resurrect a selection the
   // unmount cleanup just cleared, on whatever page the user has since moved to.
   const isUnmountedRef = useRef(false)
+
+  // The detailed-keyword check's mutation variables, frozen when the check starts --
+  // nothing on this page is disabled while the async check is in flight, so inputs could
+  // change before the review modal's actions fire; they must submit what was checked.
+  const checkedSubmissionRef = useRef(null)
 
   // Once this page is left -- by any path -- the selection has served its purpose. Clearing
   // it here (not just on specific buttons) covers every exit uniformly, and avoids leaving
@@ -207,6 +248,10 @@ const BulkActionsEditPage = () => {
   const [createBulkUpdateCollectionTaskMutation, { loading: submitting }] = useMutation(
     CREATE_BULK_UPDATE_COLLECTION_TASK
   )
+
+  const [getCollectionsDetailedKeywords] = useLazyQuery(GET_COLLECTIONS_DETAILED_KEYWORDS, {
+    fetchPolicy: 'network-only'
+  })
 
   const handleRemove = (conceptId) => {
     const removedCollection = {
@@ -304,10 +349,9 @@ const BulkActionsEditPage = () => {
     if (updateValueJsonErrors.length === 0) {
       parsedUpdateValue = JSON.parse(updateValueJson)
 
-      // Comparing against the pristine skeleton (as this used to) misses e.g. adding then
-      // removing a controlled-picker entry from a multi-value list -- that leaves the JSON
-      // as `[]`, not the skeleton's `[{blank placeholder}]`. Stripping it the same way the
-      // submission itself does and checking whether anything real survives covers both shapes.
+      // Comparing against the pristine skeleton misses e.g. adding then removing a
+      // controlled-picker entry, which leaves `[]`, not the skeleton's placeholder.
+      // Stripping it the same way submission does and checking what survives covers both.
       const effectiveUpdateValue = stripUnfilledUpdateValueFields(parsedUpdateValue)
 
       isUpdateValueUnfilled = Array.isArray(effectiveUpdateValue)
@@ -321,11 +365,9 @@ const BulkActionsEditPage = () => {
 
     if (isHomePageUrlType) return buildDataCenterHomePageUrlUpdateValue(homePageUrl)
 
-    // Strip untouched skeleton placeholders ('' or []) before submitting -- the editor
-    // prepopulates every field with one so the user can see what's available, but CMR should
-    // only ever get the fields actually filled in (an explicit `null` still goes through, as
-    // the user's way of saying "remove this field"; a number field explicitly set to 0 also
-    // goes through, since 0 is itself a real value, not that field's unfilled placeholder).
+    // Strips untouched skeleton placeholders ('' or []) -- the editor prepopulates every
+    // field so the user can see what's available, but CMR should only get fields actually
+    // filled in (explicit `null`/`0` still go through, since those are real values).
     return stripUnfilledUpdateValueFields(parsedUpdateValue)
   }
 
@@ -343,21 +385,29 @@ const BulkActionsEditPage = () => {
     )
   )
 
-  const handleSubmit = () => {
-    const variables = {
-      conceptIds: selectedCollections,
-      findValue: needsFindValue ? findValue : undefined,
-      providerId: selectedProvider,
-      updateField,
-      updateType,
-      updateValue: getEffectiveUpdateValue()
-    }
+  // Builds the mutation's variables from the page's current state -- only safe to call
+  // synchronously, since the check that may run before the actual submit is async and
+  // nothing here is disabled while it's in flight (see checkedSubmissionRef below).
+  const buildSubmissionVariables = (conceptIds) => ({
+    conceptIds,
+    findValue: needsFindValue ? findValue : undefined,
+    providerId: selectedProvider,
+    updateField,
+    updateType,
+    updateValue: getEffectiveUpdateValue()
+  })
 
+  // OnSuccess runs only once the mutation actually completes -- e.g. deselecting the
+  // collections a "remove and submit" excluded, so a failed submission leaves the whole
+  // original selection intact to retry rather than silently dropping part of it.
+  const handleSubmit = (variables, onSuccess) => {
     createBulkUpdateCollectionTaskMutation({
       variables,
       onCompleted: (mutationData) => {
         const { createBulkUpdateCollectionTask } = mutationData
         const { taskId: newTaskId } = createBulkUpdateCollectionTask
+
+        onSuccess?.()
 
         setTaskId(newTaskId)
         setSubmittedProviderId(variables.providerId)
@@ -372,6 +422,114 @@ const BulkActionsEditPage = () => {
         errorLogger(error, 'Bulk Actions Edit Page: createBulkUpdateCollectionTask Mutation')
       }
     })
+  }
+
+  // Fetches every selected collection's current scienceKeywords/locationKeywords, in chunks
+  // (see CONCEPT_ID_CHUNK_SIZE above), concatenating each chunk's items into one list.
+  const fetchCollectionsForKeywordCheck = async (conceptIds) => {
+    const items = []
+
+    for (let offset = 0; offset < conceptIds.length; offset += CONCEPT_ID_CHUNK_SIZE) {
+      const chunk = conceptIds.slice(offset, offset + CONCEPT_ID_CHUNK_SIZE)
+
+      // eslint-disable-next-line no-await-in-loop
+      const { data, error } = await getCollectionsDetailedKeywords({
+        variables: {
+          params: {
+            conceptId: chunk,
+            limit: chunk.length
+          }
+        }
+      })
+
+      // Apollo's lazy-query execute function always resolves, even on a GraphQL/network
+      // error -- it never rejects -- so the error has to be checked for and thrown
+      // explicitly to be caught by handleSubmitClick below.
+      if (error) throw error
+
+      items.push(...(data?.collections?.items || []))
+    }
+
+    return items
+  }
+
+  // Runs the pre-submit check for a DetailedVariable/DetailedLocation value this bulk update
+  // would erase (CMR's endpoint has no way to find or set either one). Submits immediately
+  // if the check isn't needed or finds nothing; otherwise shows the review modal instead.
+  const handleSubmitClick = async () => {
+    // Captured now, synchronously, before any of this page's inputs could change out from
+    // under the check that's about to run (or the review modal's actions, further below).
+    const submissionVariables = buildSubmissionVariables(selectedCollections)
+
+    if (!isDetailedKeywordCheckNeeded(updateField, updateType)) {
+      handleSubmit(submissionVariables)
+
+      return
+    }
+
+    // Captured here, not just once losses are found -- Target Field could change before the
+    // check resolves. The review modal reads the field back from this ref, not live
+    // updateField, so what it shows always matches what was actually checked.
+    checkedSubmissionRef.current = submissionVariables
+
+    setChecking(true)
+    setCheckFailed(false)
+
+    try {
+      const collections = await fetchCollectionsForKeywordCheck(selectedCollections)
+
+      // If this page was unmounted while the (async) check was in flight, neither a direct
+      // submit nor opening the review modal should happen for a page the user has left.
+      if (isUnmountedRef.current) return
+
+      const losses = findDetailedKeywordLosses(collections, {
+        conceptType,
+        updateField,
+        updateType,
+        findValue
+      })
+
+      if (losses.length === 0) {
+        handleSubmit(submissionVariables)
+
+        return
+      }
+
+      setKeywordLosses(losses)
+      setShowReviewModal(true)
+    } catch (error) {
+      setCheckFailed(true)
+      errorLogger(error, 'Bulk Actions Edit Page: detailed keyword pre-submit check')
+    } finally {
+      setChecking(false)
+    }
+  }
+
+  const handleReviewModalBack = () => {
+    setShowReviewModal(false)
+    setCheckFailed(false)
+  }
+
+  const handleReviewModalSubmitAnyway = () => {
+    setShowReviewModal(false)
+    handleSubmit(checkedSubmissionRef.current)
+  }
+
+  const handleReviewModalRemoveAndSubmit = () => {
+    const affectedConceptIds = keywordLosses.map(({ conceptId }) => conceptId)
+    const { conceptIds: checkedConceptIds } = checkedSubmissionRef.current
+    const remainingConceptIds = checkedConceptIds.filter(
+      (conceptId) => !affectedConceptIds.includes(conceptId)
+    )
+
+    setShowReviewModal(false)
+    handleSubmit(
+      {
+        ...checkedSubmissionRef.current,
+        conceptIds: remainingConceptIds
+      },
+      () => deselectCollections(affectedConceptIds)
+    )
   }
 
   const handleCloseSubmittedModal = () => {
@@ -407,6 +565,22 @@ const BulkActionsEditPage = () => {
   if (!isBulkUpdateSupportedForConceptType(conceptType)) {
     return <Navigate to="/404" replace />
   }
+
+  let checkingLoadingText = 'Submitting…'
+
+  if (checking) {
+    checkingLoadingText = isStillChecking ? 'Still Checking…' : 'Checking collections…'
+  }
+
+  // Reads the field/selection size actually checked (frozen in checkedSubmissionRef when
+  // the check started), not live updateField/selectedCollections -- either could change
+  // while the check was in flight, since nothing on this page is disabled during it.
+  const checkedDetailedKey = getDetailedKeywordFieldConfig(
+    checkedSubmissionRef.current?.updateField
+  )?.detailedKey
+  const checkedTotalSelectedCount = (
+    checkedSubmissionRef.current?.conceptIds?.length ?? selectedCollections.length
+  )
 
   return (
     <Page
@@ -526,12 +700,9 @@ const BulkActionsEditPage = () => {
                   <h3 className="h6 fw-bold mb-0">{updateValueSectionLabel}</h3>
                 </div>
                 <BulkActionsControlledValuePicker
-                  // Platforms/Instruments/Data Centers all render the same underlying
-                  // BulkActionsControlledEntryList, and ADD_TO_EXISTING/FIND_AND_UPDATE on the
-                  // same field only differ by allowMultiple -- without this key, switching
-                  // between any of those reuses that instance and leaks its in-progress,
-                  // not-yet-added pick (BulkActionsControlledEntryList's own pendingEntry)
-                  // into the new field/type instead of starting fresh.
+                  // Platforms/Instruments/Data Centers share the same underlying entry-list
+                  // component -- without this key, switching between them (or between action
+                  // types on the same field) reuses that instance and leaks its pending pick.
                   key={`${updateField}-${updateType}`}
                   fieldConfig={fieldConfig}
                   allowMultiple={!!supportsMultipleUpdateValues}
@@ -584,24 +755,33 @@ const BulkActionsEditPage = () => {
 
       {
         updateField && updateType && (
-          <div className="d-flex justify-content-end mb-4">
-            <Button
-              className="me-2"
-              disabled={submitting}
-              onClick={handleCancel}
-              variant="secondary"
-            >
-              Cancel
-            </Button>
-            <Button
-              disabled={!canSubmit || submitting}
-              loading={submitting}
-              loadingText="Submitting…"
-              onClick={handleSubmit}
-              variant="primary"
-            >
-              Submit Bulk Action
-            </Button>
+          <div className="mb-4">
+            {
+              checking && showsLongCheckHint && (
+                <p className="text-muted small text-end mb-2">
+                  This step can take longer for large selections…
+                </p>
+              )
+            }
+            <div className="d-flex justify-content-end">
+              <Button
+                className="me-2"
+                disabled={submitting || checking}
+                onClick={handleCancel}
+                variant="secondary"
+              >
+                Cancel
+              </Button>
+              <Button
+                disabled={!canSubmit || submitting || checking}
+                loading={submitting || checking}
+                loadingText={checkingLoadingText}
+                onClick={handleSubmitClick}
+                variant="primary"
+              >
+                Submit Bulk Action
+              </Button>
+            </div>
           </div>
         )
       }
@@ -627,7 +807,21 @@ const BulkActionsEditPage = () => {
         taskId={taskId}
       />
 
-      <BulkActionsEditNavigationGuard skipRef={skipNavigationGuardRef} submitting={submitting} />
+      <BulkActionsDetailedKeywordReviewModal
+        show={showReviewModal || checkFailed}
+        status={checkFailed ? 'error' : 'results'}
+        detailedKey={checkedDetailedKey}
+        totalSelectedCount={checkedTotalSelectedCount}
+        losses={keywordLosses || []}
+        onBack={handleReviewModalBack}
+        onSubmitAnyway={handleReviewModalSubmitAnyway}
+        onRemoveAndSubmit={handleReviewModalRemoveAndSubmit}
+      />
+
+      <BulkActionsEditNavigationGuard
+        skipRef={skipNavigationGuardRef}
+        submitting={submitting || checking}
+      />
     </Page>
   )
 }
