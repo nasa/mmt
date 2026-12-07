@@ -1,3 +1,4 @@
+import stagingErrorMessages from 'sharedConstants/stagingErrorMessages'
 import { getApplicationConfig } from '../../../../sharedUtils/getConfig'
 
 /**
@@ -11,31 +12,50 @@ import { getApplicationConfig } from '../../../../sharedUtils/getConfig'
 const stageConceptForProduction = async (providerId, token, conceptType, ummMetadata) => {
   const { apiHost } = getApplicationConfig()
 
-  const response = await fetch(`${apiHost}/providers/${providerId}/${conceptType}/stage-for-production`, {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${token}`,
-      'Content-Type': 'application/json'
-    },
-    body: JSON.stringify(ummMetadata)
-  })
+  let response
+  try {
+    response = await fetch(`${apiHost}/providers/${providerId}/${conceptType}/stage-for-production`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${token}`,
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify(ummMetadata)
+    })
+  } catch (error) {
+    throw new Error(stagingErrorMessages.stagingOutcomeUnknown.message, { cause: error })
+  }
 
   let data
 
   try {
     data = await response.json()
   } catch (jsonError) {
-    data = null
+    throw new Error(stagingErrorMessages.stagingOutcomeUnknown.message, {
+      cause: jsonError
+    })
   }
 
   if (!response.ok) {
-    if (response.status === 403) {
-      throw new Error('You do not have permission to stage this provider\'s collections.')
+    const { code } = data || {}
+
+    if (response.status === 403 && code === stagingErrorMessages.providerAccessDenied.code) {
+      throw new Error(stagingErrorMessages.providerAccessDenied.message)
     }
 
-    const { error } = data || {}
+    if (response.status === 500 && code === stagingErrorMessages.providerAccessCheckFailed.code) {
+      throw new Error(stagingErrorMessages.providerAccessCheckFailed.message)
+    }
 
-    throw new Error(error || 'Failed to stage concept for production')
+    if (response.status === 500 && code === stagingErrorMessages.stagingUnavailable.code) {
+      throw new Error(stagingErrorMessages.stagingUnavailable.message)
+    }
+
+    throw new Error(stagingErrorMessages.stagingOutcomeUnknown.message)
+  }
+
+  if (typeof data?.stagedConceptLink !== 'string' || !data.stagedConceptLink) {
+    throw new Error(stagingErrorMessages.stagingOutcomeUnknown.message)
   }
 
   return data

@@ -32,6 +32,15 @@ to turn forwarding *on*, the other two become mandatory, and this is enforced tw
 So there are really only two valid states per environment: **all three unset** (no
 forwarding), or **all three set together**.
 
+## Staging errors
+
+For recognized failures, the forwarding endpoint returns safe error codes rather
+than exception details.
+The UI maps a confirmed provider denial to access guidance, an unsuccessful
+provider lookup to retry guidance, and a missing target configuration to support
+guidance. A failed or unrecognized forwarding response may have an uncertain
+outcome; users are advised to contact support before trying again.
+
 ## Per environment
 
 ### PROD — final destination (receives, never forwards)

@@ -48,6 +48,7 @@ import getConceptTypeByDraftConceptId from '@/js//utils/getConceptTypeByDraftCon
 import stageConceptForProduction from '@/js//utils/stageConceptForProduction'
 
 import { getApplicationConfig } from 'sharedUtils/getConfig'
+import stagingErrorMessages from 'sharedConstants/stagingErrorMessages'
 
 import './PublishPreview.scss'
 
@@ -285,7 +286,12 @@ const PublishPreviewHeader = ({ isRevision }) => {
       setStagingStatus('success')
     } catch (stagingError) {
       errorLogger(stagingError, 'PublishPreview: stageConceptForProduction')
-      setStagingErrorMessage(stagingError.message)
+      setStagingErrorMessage(
+        Object.values(stagingErrorMessages).some(({ message }) => message === stagingError.message)
+          ? stagingError.message
+          : stagingErrorMessages.stagingOutcomeUnknown.message
+      )
+
       setStagingStatus('error')
     }
   }
@@ -348,7 +354,7 @@ const PublishPreviewHeader = ({ isRevision }) => {
     if (stagingStatus === 'error') {
       return (
         <Alert variant="danger">
-          {stagingErrorMessage || 'An error occurred while staging this record for production.'}
+          {stagingErrorMessage || stagingErrorMessages.stagingOutcomeUnknown.message}
         </Alert>
       )
     }
