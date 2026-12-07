@@ -39,11 +39,12 @@ describe('stageConceptForProduction', () => {
   })
 
   describe('when the response is not ok', () => {
-    test('throws an error with the response error message', async () => {
+    test('does not pass through a server error message', async () => {
       global.fetch.mockResolvedValue({
         ok: false,
+        status: 502,
         json: () => Promise.resolve({
-          error: 'Staging target rejected the request with status 502'
+          error: 'sensitive upstream exception'
         })
       })
 
@@ -56,16 +57,18 @@ describe('stageConceptForProduction', () => {
 
       await expect(
         stageConceptForProduction(providerId, token, conceptType, ummMetadata)
-      ).rejects.toThrow('Staging target rejected the request with status 502')
+      ).rejects.toMatchObject({
+        message: 'MMT could not confirm whether this record was staged. Contact support before trying again.'
+      })
     })
   })
 
   describe('when the response is a 403', () => {
-    test('throws a permission-denied message regardless of the response body', async () => {
+    test('shows permission guidance for a confirmed provider denial', async () => {
       global.fetch.mockResolvedValue({
         ok: false,
         status: 403,
-        json: () => Promise.resolve({})
+        json: () => Promise.resolve({ code: 'PROVIDER_ACCESS_DENIED' })
       })
 
       const providerId = 'mock-provider-id'
@@ -77,7 +80,7 @@ describe('stageConceptForProduction', () => {
 
       await expect(
         stageConceptForProduction(providerId, token, conceptType, ummMetadata)
-      ).rejects.toThrow('You do not have permission to stage this provider\'s collections.')
+      ).rejects.toThrow('Could not stage this record. You do not have access to this provider. Contact your provider administrator or contact support.')
     })
   })
 
@@ -97,7 +100,62 @@ describe('stageConceptForProduction', () => {
 
       await expect(
         stageConceptForProduction(providerId, token, conceptType, ummMetadata)
-      ).rejects.toThrow('Failed to stage concept for production')
+      ).rejects.toThrow('MMT could not confirm whether this record was staged. Contact support before trying again.')
     })
+  })
+
+  test('does not mistake an unrecognized 403 for a confirmed provider denial', async () => {
+    global.fetch.mockResolvedValue({
+      ok: false,
+      status: 403,
+      json: () => Promise.resolve({})
+    })
+
+    await expect(
+      stageConceptForProduction('provider', 'token', 'collections', {})
+    ).rejects.toThrow('MMT could not confirm whether this record was staged. Contact support before trying again.')
+  })
+
+  test('distinguishes a failed provider check from a permission denial', async () => {
+    global.fetch.mockResolvedValue({
+      ok: false,
+      status: 500,
+      json: () => Promise.resolve({ code: 'PROVIDER_ACCESS_CHECK_FAILED' })
+    })
+
+    await expect(
+      stageConceptForProduction('provider', 'token', 'collections', {})
+    ).rejects.toThrow('Could not check your provider access. Try again. If the problem continues, contact support.')
+  })
+
+  test('shows a system problem when staging is not configured', async () => {
+    global.fetch.mockResolvedValue({
+      ok: false,
+      status: 500,
+      json: () => Promise.resolve({ code: 'STAGING_UNAVAILABLE' })
+    })
+
+    await expect(
+      stageConceptForProduction('provider', 'token', 'collections', {})
+    ).rejects.toThrow('Could not stage this record because of a system problem. Contact support.')
+  })
+
+  test('treats a failed request as an uncertain staging outcome', async () => {
+    global.fetch.mockRejectedValue(new Error('sensitive network error'))
+
+    await expect(
+      stageConceptForProduction('provider', 'token', 'collections', {})
+    ).rejects.toThrow('MMT could not confirm whether this record was staged. Contact support before trying again.')
+  })
+
+  test('does not report success when the response has no staging link', async () => {
+    global.fetch.mockResolvedValue({
+      ok: true,
+      json: () => Promise.resolve({})
+    })
+
+    await expect(
+      stageConceptForProduction('provider', 'token', 'collections', {})
+    ).rejects.toThrow('MMT could not confirm whether this record was staged. Contact support before trying again.')
   })
 })
