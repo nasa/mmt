@@ -1,4 +1,5 @@
 import { getApplicationConfig } from '../../../../sharedUtils/getConfig'
+import keywordRecommendationErrorMessages from '../constants/keywordRecommendationErrorMessages'
 
 /**
  * Calls gkrSendFeedback lambda /gkr-send-feedback to provide feedback on keyword recommendations
@@ -20,9 +21,14 @@ const sendKeywordRecommendationsFeedback = async (requestUuid, recommendations, 
     body: JSON.stringify(payload)
   }
 
-  return fetch(`${apiHost}/gkr-send-feedback?uuid=${requestUuid}`, (options))
-    .then((response) => response.json())
-    .catch((err) => err)
+  try {
+    const response = await fetch(`${apiHost}/gkr-send-feedback?uuid=${requestUuid}`, options)
+    if (!response.ok) throw new Error('Keyword feedback request failed')
+
+    return await response.json()
+  } catch (error) {
+    throw new Error(keywordRecommendationErrorMessages.feedback, { cause: error })
+  }
 }
 
 export default sendKeywordRecommendationsFeedback

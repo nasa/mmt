@@ -278,6 +278,20 @@ describe('KeywordRecommendations component', () => {
       }, ['EARTH SCIENCE > ATMOSPHERE > CLOUDS > CLOUD PROPERTIES > CLOUD TOP PRESSURE > NEW KEYWORD'])
     })
 
+    test('logs feedback failures when leaving the recommendations', async () => {
+      sendKeywordRecommendationsFeedback.mockRejectedValueOnce(new Error('feedback failed'))
+      const { unmount } = setup({
+        draft: { ummMetadata: { Abstract: 'cloud cover and the ozone' } }
+      })
+
+      await screen.findAllByRole('listitem')
+      unmount()
+
+      await waitFor(() => {
+        expect(errorLogger).toHaveBeenCalledWith(new Error('feedback failed'), 'KeywordRecommendations: reportFeedback')
+      })
+    })
+
     test('handles error fetching recommended keywords', async () => {
       getKeywordRecommendations.mockImplementation(() => Promise.reject(new Error('GKR is down')))
 
@@ -290,8 +304,11 @@ describe('KeywordRecommendations component', () => {
       setup({ draft })
 
       await waitFor(() => {
-        expect(errorLogger).toBeCalledWith('error fetching keywords from GKR', 'GKR is down')
+        expect(errorLogger).toBeCalledWith(new Error('GKR is down'), 'KeywordRecommendations: fetchKeywords')
       })
+
+      expect(screen.getByText(/Could not load recommended keywords/)).toBeInTheDocument()
+      expect(screen.queryByText('GKR is down')).not.toBeInTheDocument()
     })
 
     describe('when draft HAS science keywords', () => {
