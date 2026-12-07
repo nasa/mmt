@@ -16,6 +16,7 @@ describe('sendKeywordRecommendations', () => {
       const { defaultResponseHeaders } = getApplicationConfig()
       global.fetch = vi.fn(() => Promise.resolve({
         headers: defaultResponseHeaders,
+        ok: true,
         json: () => Promise.resolve(gkrSendFeedbackResponse)
       }))
 
@@ -50,7 +51,7 @@ describe('sendKeywordRecommendations', () => {
   })
 
   describe('when gkrSendKeywordRecommendations call fails', () => {
-    test('return an Error', async () => {
+    test('rejects with a safe message', async () => {
       fetch.mockImplementationOnce(() => Promise.reject(new Error('GKR is down')))
       const requestUuid = 'a7ee7703-0316-49cf-91fa-3726ca73fe41'
       const recommendations = {
@@ -60,14 +61,20 @@ describe('sendKeywordRecommendations', () => {
         'EARTH SCIENCE > ATMOSPHERE > AEROSOLS > AEROSOL OPTICAL DEPTH/THICKNESS > ANGSTROM EXPONENT'
       ]
 
-      const response = await sendKeywordRecommendationsFeedback(
-        requestUuid,
-        recommendations,
-        newKeywords
-      )
+      await expect(sendKeywordRecommendationsFeedback(requestUuid, recommendations, newKeywords)).rejects.toThrow('Could not send keyword recommendation feedback.')
 
-      expect(response.message).toEqual('GKR is down')
       expect(fetch).toHaveBeenCalledTimes(1)
     })
+  })
+
+  test('rejects an error response without exposing its body', async () => {
+    fetch.mockResolvedValueOnce({
+      ok: false,
+      status: 502,
+      json: () => Promise.resolve({ error: 'sensitive upstream details' })
+    })
+
+    await expect(sendKeywordRecommendationsFeedback('request-id', {}, [])).rejects
+      .toMatchObject({ message: 'Could not send keyword recommendation feedback.' })
   })
 })

@@ -16,6 +16,7 @@ describe('getKeywordRecommendation', () => {
       const { defaultResponseHeaders } = getApplicationConfig()
       global.fetch = vi.fn(() => Promise.resolve({
         headers: defaultResponseHeaders,
+        ok: true,
         json: () => Promise.resolve(gkrResponse)
       }))
 
@@ -31,11 +32,35 @@ describe('getKeywordRecommendation', () => {
   })
 
   describe('when gkrKeywordRecommendations call fails', () => {
-    test('return an Error', async () => {
+    test('rejects with a safe message', async () => {
       fetch.mockImplementationOnce(() => Promise.reject(new Error('GKR is down')))
-      const response = await getKeywordRecommendations('cloud cover and the ozone')
-      expect(response.message).toEqual('GKR is down')
+      await expect(getKeywordRecommendations('cloud cover and the ozone')).rejects
+        .toThrow('Could not load recommended keywords.')
+
       expect(fetch).toHaveBeenCalledTimes(1)
     })
+  })
+
+  test('rejects an error response without exposing its body', async () => {
+    fetch.mockResolvedValueOnce({
+      ok: false,
+      status: 502,
+      json: () => Promise.resolve({ error: 'sensitive upstream details' })
+    })
+
+    await expect(getKeywordRecommendations('abstract')).rejects
+      .toMatchObject({
+        message: 'Could not load recommended keywords. Try again later. If the problem continues, contact support. You can still add keywords manually.'
+      })
+  })
+
+  test('rejects a malformed success response', async () => {
+    fetch.mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({})
+    })
+
+    await expect(getKeywordRecommendations('abstract')).rejects
+      .toThrow('Could not load recommended keywords.')
   })
 })
