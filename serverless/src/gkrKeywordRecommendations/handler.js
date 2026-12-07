@@ -23,6 +23,16 @@ const gkrKeywordRecommendations = async (event) => {
       body
     })
 
+    if (!response.ok) {
+      console.error('Keyword recommendations service returned status:', response.status)
+
+      return {
+        headers: defaultResponseHeaders,
+        statusCode: 502,
+        body: JSON.stringify({ error: 'Unable to retrieve keyword recommendations' })
+      }
+    }
+
     const gkrResponse = await response.json()
 
     return {
@@ -37,7 +47,7 @@ const gkrKeywordRecommendations = async (event) => {
       headers: defaultResponseHeaders,
       statusCode: 500,
       body: JSON.stringify({
-        error: error.toString()
+        error: 'Unable to retrieve keyword recommendations'
       })
     }
   }

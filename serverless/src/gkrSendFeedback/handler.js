@@ -27,6 +27,16 @@ const gkrSendFeedback = async (event) => {
       body
     })
 
+    if (!response.ok) {
+      console.error('Keyword feedback service returned status:', response.status)
+
+      return {
+        statusCode: 502,
+        headers: defaultResponseHeaders,
+        body: JSON.stringify({ error: 'Unable to send keyword feedback' })
+      }
+    }
+
     const gkrResponse = await response.json()
 
     return {
@@ -41,7 +51,7 @@ const gkrSendFeedback = async (event) => {
       headers: defaultResponseHeaders,
       statusCode: 500,
       body: JSON.stringify({
-        error: error.toString()
+        error: 'Unable to send keyword feedback'
       })
     }
   }

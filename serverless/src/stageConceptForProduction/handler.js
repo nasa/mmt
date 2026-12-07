@@ -1,5 +1,6 @@
 import { getApplicationConfig } from '../../../sharedUtils/getConfig'
 import { s3ConceptTypes } from '../../../sharedConstants/s3ConceptTypes'
+import stagingErrorMessages from '../../../sharedConstants/stagingErrorMessages'
 import fetchProviders from '../utils/fetchProviders'
 
 /**
@@ -52,7 +53,8 @@ const stageConceptForProduction = async (event) => {
 
       return {
         statusCode: 403,
-        headers: defaultResponseHeaders
+        headers: defaultResponseHeaders,
+        body: JSON.stringify({ code: stagingErrorMessages.providerAccessDenied.code })
       }
     }
   } catch (error) {
@@ -60,7 +62,8 @@ const stageConceptForProduction = async (event) => {
 
     return {
       statusCode: 500,
-      headers: defaultResponseHeaders
+      headers: defaultResponseHeaders,
+      body: JSON.stringify({ code: stagingErrorMessages.providerAccessCheckFailed.code })
     }
   }
 
@@ -75,7 +78,8 @@ const stageConceptForProduction = async (event) => {
 
     return {
       statusCode: 500,
-      headers: defaultResponseHeaders
+      headers: defaultResponseHeaders,
+      body: JSON.stringify({ code: stagingErrorMessages.stagingUnavailable.code })
     }
   }
 
@@ -97,13 +101,15 @@ const stageConceptForProduction = async (event) => {
       return {
         statusCode: 502,
         headers: defaultResponseHeaders,
-        body: JSON.stringify({
-          error: `Staging target rejected the request with status ${response.status}`
-        })
+        body: JSON.stringify({ code: stagingErrorMessages.stagingOutcomeUnknown.code })
       }
     }
 
     const { recordId } = await response.json()
+
+    if (typeof recordId !== 'string' || !recordId) {
+      throw new Error('Staging target returned an invalid record ID')
+    }
 
     return {
       statusCode: 200,
@@ -118,9 +124,7 @@ const stageConceptForProduction = async (event) => {
     return {
       statusCode: 502,
       headers: defaultResponseHeaders,
-      body: JSON.stringify({
-        error: error.toString()
-      })
+      body: JSON.stringify({ code: stagingErrorMessages.stagingOutcomeUnknown.code })
     }
   }
 }
