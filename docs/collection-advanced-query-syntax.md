@@ -1,4 +1,4 @@
-# Writing collection search queries
+# Writing advanced search queries for collections
 
 This covers a simple text syntax for searching NASA Earthdata collections. Each query
 is turned into a CMR
