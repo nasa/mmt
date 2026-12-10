@@ -32,17 +32,14 @@ import CollectionAssociationForm from '../CollectionAssociationForm'
 import {
   createAssociationErrorRequest,
   createAssociationRequest,
-  createAssociationWithServiceRequest,
   getCollectionsMock,
   getCollectionsMockPage1,
   getCollectionsMockPage2,
   getCollectionSortRequestByProvider,
   getCollectionSortRequestByShortName,
-  getServices,
   getToolMock,
   getToolMockWithError,
-  mockNoCollections,
-  mockOrderOption
+  mockNoCollections
 } from './__mocks__/CollectionAssociationResults'
 
 vi.mock('../../../utils/errorLogger')
@@ -95,18 +92,6 @@ const setup = ({
             <Routes>
               <Route
                 path={overridePath || '/tools/:conceptId/collection-association-search'}
-                element={
-                  (
-                    <ErrorBoundary>
-                      <Suspense fallback="Loading...">
-                        <CollectionAssociationForm />
-                      </Suspense>
-                    </ErrorBoundary>
-                  )
-                }
-              />
-              <Route
-                path={overridePath || '/order-options/:conceptId/collection-association-search'}
                 element={
                   (
                     <ErrorBoundary>
@@ -406,50 +391,6 @@ describe('CollectionAssociationForm component', () => {
 
       expect(navigateSpy).toHaveBeenCalledTimes(1)
       expect(navigateSpy).toHaveBeenCalledWith('/tools/T1200000098-MMT_2/collection-association')
-    })
-  })
-
-  describe('when supplying a service when associating a collection and order option', () => {
-    test('should associate and redirect to order option page', async () => {
-      const navigateSpy = vi.fn()
-      vi.spyOn(router, 'useNavigate').mockImplementation(() => navigateSpy)
-
-      const { user } = setup({
-        overrideInitialEntries: ['/order-options/OO1257381321-EDF_OPS/collection-association-search'],
-        overrideMocks: [
-          getServices,
-          mockOrderOption,
-          getCollectionsMockPage1,
-          createAssociationWithServiceRequest]
-      })
-
-      const serviceField = await screen.findByText('Select Service')
-      await user.click(serviceField)
-      const option = screen.getByRole('option', { name: 'Service Name 1' })
-      await user.click(option)
-
-      const searchField = await screen.findByText('Select Search Field')
-
-      await user.click(searchField)
-
-      const selectField = screen.getByText('Entry Title')
-      await user.click(selectField)
-
-      const field = screen.getByRole('textbox')
-      await user.type(field, '*')
-
-      const searchForCollections = screen.getByText('Search for Collection')
-      await user.click(searchForCollections)
-
-      const firstCheckbox = screen.getAllByRole('checkbox')[1]
-      await user.click(firstCheckbox)
-
-      const createSelectedAssociationButton = screen.getByRole('button', { name: 'Associate Selected Collections' })
-
-      await user.click(createSelectedAssociationButton)
-
-      expect(navigateSpy).toHaveBeenCalledTimes(1)
-      expect(navigateSpy).toHaveBeenCalledWith('/order-options/OO1257381321-EDF_OPS')
     })
   })
 

@@ -71,8 +71,8 @@ const setup = ({
   )
 }
 
-describe('OrderOptionFormPage', () => {
-  describe('when showing the header for a new OrderOption', () => {
+describe('PermissionFormPage', () => {
+  describe('when showing the header for a new Permission', () => {
     test('should render the header', async () => {
       setup({
         pageUrl: '/permissions/new'

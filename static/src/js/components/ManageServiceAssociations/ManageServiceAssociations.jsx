@@ -1,11 +1,7 @@
 import { useMutation, useSuspenseQuery } from '@apollo/client'
 import React, { useCallback, useState } from 'react'
-import { useNavigate, useParams } from 'react-router'
-import {
-  Alert,
-  Col,
-  Row
-} from 'react-bootstrap'
+import { useParams } from 'react-router'
+import { Alert } from 'react-bootstrap'
 
 import pluralize from 'pluralize'
 
@@ -34,7 +30,6 @@ import errorLogger from '@/js/utils/errorLogger'
 const ManageServiceAssociations = () => {
   const { addNotification } = useNotificationsContext()
   const { conceptId } = useParams()
-  const navigate = useNavigate()
 
   const [serviceConceptIds, setServiceConceptIds] = useState([])
   const [showDeleteModal, setShowDeleteModal] = useState(false)
@@ -92,42 +87,6 @@ const ManageServiceAssociations = () => {
     </EllipsisText>
   ), [])
 
-  const buildOrderOptionCell = useCallback((cellData) => {
-    const { items: orderOptionList } = cellData
-
-    const orderOptionNames = []
-
-    orderOptionList?.map((orderOption) => {
-      const { name, conceptId: orderOptionConceptId } = orderOption
-      orderOptionNames.push(
-        <Button
-          inline
-          naked
-          key={orderOptionConceptId}
-          type="button"
-          variant="link"
-          onClick={
-            () => {
-              navigate(`/order-options/${orderOptionConceptId}`)
-            }
-          }
-        >
-          {name}
-        </Button>
-      )
-
-      return null
-    })
-
-    return (
-      <Row>
-        <Col>
-          {orderOptionNames}
-        </Col>
-      </Row>
-    )
-  }, [])
-
   // Handles checkbox selections, if checked add the conceptId to the state variable
   // and pops the added conceptId from the array.
   const handleCheckbox = (event) => {
@@ -169,13 +128,6 @@ const ManageServiceAssociations = () => {
       title: 'Service Name',
       className: 'col-auto',
       dataAccessorFn: buildEllipsisTextCell
-    },
-    {
-      dataKey: 'orderOptions',
-      title: 'Associated Order Option',
-      className: 'col-auto',
-      align: 'center',
-      dataAccessorFn: buildOrderOptionCell
     }
   ]
 
