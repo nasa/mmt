@@ -139,6 +139,24 @@ describe('SearchPage component', () => {
         expect(await screen.findByText('All Collections')).toBeInTheDocument()
       })
     })
+
+    test('renders the advanced search filter button and its helper text', async () => {
+      expect(await screen.findByRole('button', { name: /Advanced search filters/i })).toBeInTheDocument()
+      expect(screen.getByText('New: Filter button opens the Advanced Query modal')).toBeInTheDocument()
+    })
+
+    describe('when the advanced search filter button is clicked', () => {
+      test('opens the Advanced Search modal', async () => {
+        const user = userEvent.setup()
+
+        const filterButton = await screen.findByRole('button', { name: /Advanced search filters/i })
+
+        await user.click(filterButton)
+
+        expect(await screen.findByText('Advanced Search')).toBeInTheDocument()
+        expect(screen.getByRole('textbox', { name: 'Advanced search query' })).toBeInTheDocument()
+      })
+    })
   })
 
   describe('when searching for services', () => {
@@ -196,6 +214,13 @@ describe('SearchPage component', () => {
     test('renders the search input with correct placeholder for non-citations', async () => {
       const searchInput = await screen.findByRole('textbox', { name: 'Search' })
       expect(searchInput).toHaveAttribute('placeholder', 'Enter a search term')
+    })
+
+    test('does not render the advanced search filter button', async () => {
+      expect(await screen.findByText('All Tools')).toBeInTheDocument()
+
+      expect(screen.queryByRole('button', { name: /Advanced search filters/i })).not.toBeInTheDocument()
+      expect(screen.queryByText('New: Filter button opens the Advanced Query modal')).not.toBeInTheDocument()
     })
   })
 

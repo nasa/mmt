@@ -1,0 +1,381 @@
+import parseAdvancedQuery from '../parseAdvancedQuery'
+
+describe('parseAdvancedQuery', () => {
+  describe('when given a single comparison', () => {
+    test('parses a scalar field into its plain-string shorthand', () => {
+      expect(parseAdvancedQuery('short_name = "ABC"')).toEqual({
+        condition: { short_name: 'ABC' }
+      })
+    })
+
+    test('parses a nested field subfield into its object shape', () => {
+      expect(parseAdvancedQuery('platform.short_name = "ERF"')).toEqual({
+        condition: { platform: { short_name: 'ERF' } }
+      })
+    })
+
+    test('is case-insensitive and whitespace-tolerant around tokens', () => {
+      expect(parseAdvancedQuery('  short_name="ABC"  ')).toEqual({
+        condition: { short_name: 'ABC' }
+      })
+    })
+  })
+
+  describe('when given and/or/not combinations', () => {
+    test('combines comparisons at the same level into an and array', () => {
+      expect(parseAdvancedQuery(
+        'platform.short_name = "ERF" and short_name = "ABC" and not keyword = "XYZ"'
+      )).toEqual({
+        condition: {
+          and: [
+            { platform: { short_name: 'ERF' } },
+            { short_name: 'ABC' },
+            { not: { keyword: 'XYZ' } }
+          ]
+        }
+      })
+    })
+
+    test('combines comparisons with or into an or array', () => {
+      expect(parseAdvancedQuery('short_name = "ABC" or short_name = "DEF"')).toEqual({
+        condition: {
+          or: [
+            { short_name: 'ABC' },
+            { short_name: 'DEF' }
+          ]
+        }
+      })
+    })
+
+    test('gives and higher precedence than or', () => {
+      expect(parseAdvancedQuery('short_name = "A" or short_name = "B" and provider = "P"')).toEqual({
+        condition: {
+          or: [
+            { short_name: 'A' },
+            {
+              and: [
+                { short_name: 'B' },
+                { provider: 'P' }
+              ]
+            }
+          ]
+        }
+      })
+    })
+
+    test('respects parentheses to override precedence', () => {
+      expect(parseAdvancedQuery('(short_name = "A" or short_name = "B") and provider = "P"')).toEqual({
+        condition: {
+          and: [
+            {
+              or: [
+                { short_name: 'A' },
+                { short_name: 'B' }
+              ]
+            },
+            { provider: 'P' }
+          ]
+        }
+      })
+    })
+
+    test('applies not to a parenthesized group', () => {
+      expect(parseAdvancedQuery('not (short_name = "A" or short_name = "B")')).toEqual({
+        condition: {
+          not: {
+            or: [
+              { short_name: 'A' },
+              { short_name: 'B' }
+            ]
+          }
+        }
+      })
+    })
+
+    test('stacks repeated not', () => {
+      expect(parseAdvancedQuery('not not short_name = "A"')).toEqual({
+        condition: { not: { not: { short_name: 'A' } } }
+      })
+    })
+  })
+
+  describe('when and-ing multiple subfields of the same nested field', () => {
+    test('merges them into one object instead of two and-ed conditions', () => {
+      expect(parseAdvancedQuery(
+        'platform.short_name = "A" and platform.long_name = "Alpha"'
+      )).toEqual({
+        condition: {
+          platform: {
+            short_name: 'A',
+            long_name: 'Alpha'
+          }
+        }
+      })
+    })
+
+    test('does not merge across an or', () => {
+      expect(parseAdvancedQuery(
+        'platform.short_name = "A" or platform.short_name = "B"'
+      )).toEqual({
+        condition: {
+          or: [
+            { platform: { short_name: 'A' } },
+            { platform: { short_name: 'B' } }
+          ]
+        }
+      })
+    })
+
+    test('throws when the same subfield is given conflicting values', () => {
+      expect(() => parseAdvancedQuery(
+        'platform.short_name = "A" and platform.short_name = "B"'
+      )).toThrow(/Conflicting value for 'platform.short_name'/)
+    })
+  })
+
+  describe('when using pattern and ignore_case options', () => {
+    test('maps the ~= operator to pattern:true on a scalar field', () => {
+      expect(parseAdvancedQuery('short_name ~= "AB*"')).toEqual({
+        condition: {
+          short_name: {
+            value: 'AB*',
+            pattern: true
+          }
+        }
+      })
+    })
+
+    test('applies bracket options to a scalar field', () => {
+      expect(parseAdvancedQuery('short_name = "ABC" [ignore_case=false]')).toEqual({
+        condition: {
+          short_name: {
+            value: 'ABC',
+            ignore_case: false
+          }
+        }
+      })
+    })
+
+    test('combines multiple bracket options', () => {
+      expect(parseAdvancedQuery('short_name = "AB*" [pattern=true, ignore_case=false]')).toEqual({
+        condition: {
+          short_name: {
+            value: 'AB*',
+            pattern: true,
+            ignore_case: false
+          }
+        }
+      })
+    })
+
+    test('sets a nested field option via its dotted subfield', () => {
+      expect(parseAdvancedQuery(
+        'platform.short_name = "A" and platform.pattern = true'
+      )).toEqual({
+        condition: {
+          platform: {
+            short_name: 'A',
+            pattern: true
+          }
+        }
+      })
+    })
+
+    test('maps ~= directly on a nested field subfield, same as the dotted .pattern form', () => {
+      expect(parseAdvancedQuery('platform.short_name ~= "A*"')).toEqual({
+        condition: {
+          platform: {
+            short_name: 'A*',
+            pattern: true
+          }
+        }
+      })
+    })
+
+    test('applies bracket options directly on a nested field subfield', () => {
+      expect(parseAdvancedQuery('platform.short_name = "A*" [pattern=true, ignore_case=false]')).toEqual({
+        condition: {
+          platform: {
+            short_name: 'A*',
+            pattern: true,
+            ignore_case: false
+          }
+        }
+      })
+    })
+
+    test('merges a ~= nested comparison with a sibling subfield the same way AND always merges', () => {
+      expect(parseAdvancedQuery(
+        'platform.short_name ~= "A*" and platform.long_name = "Alpha"'
+      )).toEqual({
+        condition: {
+          platform: {
+            short_name: 'A*',
+            pattern: true,
+            long_name: 'Alpha'
+          }
+        }
+      })
+    })
+
+    test('allows pattern directly on tag (which has no ignore_case subfield) but rejects ignore_case', () => {
+      expect(parseAdvancedQuery('tag.tag_key ~= "gov.nasa.*"')).toEqual({
+        condition: {
+          tag: {
+            tag_key: 'gov.nasa.*',
+            pattern: true
+          }
+        }
+      })
+
+      expect(() => parseAdvancedQuery('tag.tag_key = "gov.nasa.earthdata.good_tag" [ignore_case=true]'))
+        .toThrow(/'tag' doesn't support 'ignore_case'/)
+    })
+
+    test('rejects ~=/bracket options on a boolean subfield like .pattern itself', () => {
+      expect(() => parseAdvancedQuery('platform.pattern ~= true'))
+        .toThrow(/doesn't support pattern\/ignore_case options/)
+    })
+
+    test('allows pattern on concept_id but rejects ignore_case', () => {
+      expect(parseAdvancedQuery('concept_id ~= "C123*"')).toEqual({
+        condition: {
+          concept_id: {
+            value: 'C123*',
+            pattern: true
+          }
+        }
+      })
+
+      expect(() => parseAdvancedQuery('concept_id = "C123" [ignore_case=false]'))
+        .toThrow(/case sensitive/)
+    })
+  })
+
+  describe('when given a bounding_box condition', () => {
+    test('parses the 4-number array form', () => {
+      expect(parseAdvancedQuery('bounding_box = [-45, 15, 0, 25]')).toEqual({
+        condition: { bounding_box: [-45, 15, 0, 25] }
+      })
+    })
+
+    test('parses and merges named corner subfields', () => {
+      expect(parseAdvancedQuery(
+        'bounding_box.west = -45 and bounding_box.south = 15 and bounding_box.east = 0 and bounding_box.north = 25'
+      )).toEqual({
+        condition: {
+          bounding_box: {
+            west: -45,
+            south: 15,
+            east: 0,
+            north: 25
+          }
+        }
+      })
+    })
+
+    test('combines with other conditions via and', () => {
+      expect(parseAdvancedQuery(
+        'bounding_box = [-45, 15, 0, 25] and science_keywords.category = "EARTH SCIENCE"'
+      )).toEqual({
+        condition: {
+          and: [
+            { bounding_box: [-45, 15, 0, 25] },
+            { science_keywords: { category: 'EARTH SCIENCE' } }
+          ]
+        }
+      })
+    })
+
+    test('throws when the array does not have exactly 4 numbers', () => {
+      expect(() => parseAdvancedQuery('bounding_box = [-45, 15, 0]')).toThrow(/exactly 4 numbers/)
+    })
+
+    test('throws when a latitude is out of range', () => {
+      expect(() => parseAdvancedQuery('bounding_box = [-45, 150, 0, 25]')).toThrow(/between -90 and 90/)
+    })
+
+    test('throws when a longitude subfield is out of range', () => {
+      expect(() => parseAdvancedQuery('bounding_box.west = -200')).toThrow(/between -180 and 180/)
+    })
+  })
+
+  describe('when given a temporal condition', () => {
+    test('parses and merges start_date/end_date subfields', () => {
+      expect(parseAdvancedQuery(
+        'temporal.start_date = "2020-01-01T00:00:00Z" and temporal.end_date = "2020-12-31T23:59:59Z"'
+      )).toEqual({
+        condition: {
+          temporal: {
+            start_date: '2020-01-01T00:00:00Z',
+            end_date: '2020-12-31T23:59:59Z'
+          }
+        }
+      })
+    })
+
+    test('parses recurring day and exclude_boundary subfields with their native types', () => {
+      expect(parseAdvancedQuery(
+        'temporal.recurring_start_day = 1 and temporal.recurring_end_day = 365 and temporal.exclude_boundary = true'
+      )).toEqual({
+        condition: {
+          temporal: {
+            recurring_start_day: 1,
+            recurring_end_day: 365,
+            exclude_boundary: true
+          }
+        }
+      })
+    })
+
+    test('throws when a recurring day is out of range', () => {
+      expect(() => parseAdvancedQuery('temporal.recurring_start_day = 400')).toThrow(/between 0 and 366/)
+    })
+
+    test('throws when a date subfield is given a non-string value', () => {
+      expect(() => parseAdvancedQuery('temporal.start_date = true')).toThrow(/expects a quoted string/)
+    })
+
+    test('throws when used without a subfield', () => {
+      expect(() => parseAdvancedQuery('temporal = "2020-01-01"')).toThrow(/requires a subfield/)
+    })
+  })
+
+  describe('when the query text is invalid', () => {
+    test('throws for an empty string', () => {
+      expect(() => parseAdvancedQuery('')).toThrow(/non-empty string/)
+    })
+
+    test('throws for an unknown field', () => {
+      expect(() => parseAdvancedQuery('not_a_field = "A"')).toThrow(/Unknown field 'not_a_field'/)
+    })
+
+    test('throws for an unsupported field', () => {
+      expect(() => parseAdvancedQuery('additional_attribute_name = "A"')).toThrow(/isn't supported/)
+    })
+
+    test('throws for a nested field used without a subfield', () => {
+      expect(() => parseAdvancedQuery('platform = "A"')).toThrow(/requires a subfield/)
+    })
+
+    test('throws for an unknown nested subfield', () => {
+      expect(() => parseAdvancedQuery('platform.foo = "A"')).toThrow(/Unknown subfield 'foo'/)
+    })
+
+    test('throws for a scalar field given a subfield', () => {
+      expect(() => parseAdvancedQuery('short_name.foo = "A"')).toThrow(/doesn't take a subfield/)
+    })
+
+    test('throws for an unterminated string', () => {
+      expect(() => parseAdvancedQuery('short_name = "A')).toThrow(/Unterminated string literal/)
+    })
+
+    test('throws for a dangling operator with no trailing expression', () => {
+      expect(() => parseAdvancedQuery('short_name = "A" and')).toThrow(/Expected a field name/)
+    })
+
+    test('throws for trailing tokens after a complete expression', () => {
+      expect(() => parseAdvancedQuery('short_name = "A" short_name = "B"')).toThrow(/Unexpected/)
+    })
+  })
+})
