@@ -107,19 +107,9 @@ platform.short_name = "A" or platform.short_name = "B"
 }
 ```
 
-Each nested field's allowed subfields:
-
-| Field | Subfields |
-|---|---|
-| `platform` | `category`, `series_entity`, `short_name`, `long_name`, `uuid`, `any`, `ignore_case`, `pattern` |
-| `instrument` | `category`, `class`, `type`, `subtype`, `short_name`, `long_name`, `uuid`, `any`, `ignore_case`, `pattern` |
-| `data_center`, `archive_center` | `level_0`, `level_1`, `level_2`, `level_3`, `short_name`, `long_name`, `url`, `uuid`, `any`, `ignore_case`, `pattern` |
-| `location_keyword` | `category`, `type`, `subregion_1`, `subregion_2`, `subregion_3`, `uuid`, `detailed_location`, `any`, `ignore_case`, `pattern` |
-| `science_keywords` | `category`, `topic`, `term`, `variable_level_1`, `variable_level_2`, `variable_level_3`, `detailed_variable`, `uuid`, `any`, `ignore_case`, `pattern` |
-| `tag` | `tag_key`, `originator_id`, `pattern` (no `ignore_case`) |
-
-`any` matches against any of that field's subfields — e.g. `platform.any = "ERF"` instead of
-naming `short_name` specifically.
+Each nested field's allowed subfields are listed in [Field reference](#field-reference)
+below. `any` matches against any of that field's subfields — e.g. `platform.any = "ERF"`
+instead of naming `short_name` specifically.
 
 With nested fields in hand, here's a more realistic example mixing `and`/`or`/`not` with a
 plain field and two different nested fields — collections on Aqua or Terra, carrying a
@@ -365,24 +355,38 @@ provider = "NSIDC_ECS" and temporal.start_date = "2020-01-01T00:00:00Z"
 
 ## Field reference
 
-Every other field is a plain scalar comparison, `field = "value"`, differing only in which
-options they accept:
+Every CMR collection search field, based on the
+[Collection JSON Query Language schema](https://cmr.earthdata.nasa.gov/search/site/CollectionJSONQueryLanguage.json),
+and what this syntax supports for each:
 
-| Fields | `~=` / `[pattern=...]` | `[ignore_case=...]` |
-|---|---|---|
-| `entry_title`, `entry_id`, `provider`, `short_name`, `version`, `processing_level_id`, `sensor`, `project`, `spatial_keyword`, `two_d_coordinate_system_name`, `doi` | yes | yes |
-| `concept_id` | yes | no — always case-sensitive |
-| `updated_since`, `horizontal_data_resolution_range`, `keyword` | no | no |
+| Field | Kind | Subfields | `~=` / `[pattern=...]` | `[ignore_case=...]` |
+|---|---|---|---|---|
+| `entry_title`, `entry_id`, `provider`, `short_name`, `version`, `processing_level_id`, `sensor`, `project`, `spatial_keyword`, `two_d_coordinate_system_name`, `doi` | Scalar | — | yes | yes |
+| `concept_id` | Scalar | — | yes | no — always case-sensitive |
+| `updated_since` | Scalar | — | no | no |
+| `horizontal_data_resolution_range` | Scalar | — | no | no |
+| `keyword` | Scalar | — | no — see note below | no — always case-insensitive |
+| `platform` | Nested | `category`, `series_entity`, `short_name`, `long_name`, `uuid`, `any` | yes | yes |
+| `instrument` | Nested | `category`, `class`, `type`, `subtype`, `short_name`, `long_name`, `uuid`, `any` | yes | yes |
+| `data_center`, `archive_center` | Nested | `level_0`, `level_1`, `level_2`, `level_3`, `short_name`, `long_name`, `url`, `uuid`, `any` | yes | yes |
+| `location_keyword` | Nested | `category`, `type`, `subregion_1`, `subregion_2`, `subregion_3`, `uuid`, `detailed_location`, `any` | yes | yes |
+| `science_keywords` | Nested | `category`, `topic`, `term`, `variable_level_1`, `variable_level_2`, `variable_level_3`, `detailed_variable`, `uuid`, `any` | yes | yes |
+| `tag` | Nested | `tag_key`, `originator_id` | yes | no |
+| `bounding_box` | Spatial | `north`, `south`, `east`, `west` (or the 4-number array form) | n/a | n/a |
+| `temporal` | Temporal | `start_date`, `end_date`, `recurring_start_day`, `recurring_end_day`, `exclude_boundary` | n/a | n/a |
+| `additional_attribute_name`, `additional_attribute_value`, `additional_attribute_range` | **Not supported** | — | — | — |
 
-`updated_since` takes a date-time string; the rest take plain strings. `keyword` free-texts
-across most searchable fields (see CMR's search API docs for exactly which).
+`updated_since` takes a date-time string; `horizontal_data_resolution_range` and `keyword`
+take plain strings. `keyword` free-texts across most searchable fields (see CMR's search
+API docs for exactly which) and, per the schema itself, already treats `*`/`?` in its
+value as wildcards automatically — confirmed live against CMR (`keyword = "MOD*"` matches
+far more collections than the literal string `"MOD*"` would) — so it needs no `~=` or
+`[pattern=...]` of its own.
 
-## Not yet supported
-
-`additional_attribute_name`, `additional_attribute_value`, and `additional_attribute_range`
-aren't implemented — their schema shape (`name`/`group`/`type` plus an exact value or a
-min/max range) doesn't fit the `field.subfield = value` syntax above. Using any of them
-is rejected with a clear error rather than producing the wrong search.
+The three `additional_attribute_*` fields aren't implemented — their schema shape
+(`name`/`group`/`type` plus an exact value or a min/max range) doesn't fit the
+`field.subfield = value` syntax above. Using any of them is rejected with a clear error
+rather than producing the wrong search.
 
 ## Errors
 
