@@ -12,11 +12,7 @@ import {
   useParams,
   useSearchParams
 } from 'react-router'
-import {
-  useLazyQuery,
-  useMutation,
-  useQuery
-} from '@apollo/client'
+import { useLazyQuery, useMutation } from '@apollo/client'
 import { camelCase, cloneDeep } from 'lodash-es'
 
 import moment from 'moment'
@@ -50,7 +46,6 @@ import useNotificationsContext from '@/js/hooks/useNotificationsContext'
 
 import { CREATE_ASSOCIATION } from '@/js/operations/mutations/createAssociation'
 import { GET_COLLECTIONS } from '@/js/operations/queries/getCollections'
-import conceptIdTypes from '@/js/constants/conceptIdTypes'
 import conceptTypeQueries from '@/js/constants/conceptTypeQueries'
 
 /**
@@ -114,14 +109,6 @@ const CollectionAssociationForm = () => {
 
   const uiSchema = cloneDeep(collectionAssociationUiSchema)
   const schema = cloneDeep(collectionAssociation)
-
-  const { data: serviceData } = useQuery(conceptTypeQueries.Services, {
-    variables: {
-      params: {
-        limit: 2000
-      }
-    }
-  })
 
   // Validate ummMetadata
   const { errors: validationErrors } = validator.validateFormData(searchFormData, schema)
