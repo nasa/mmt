@@ -397,9 +397,4 @@ A few examples of what gets rejected, and why:
 | `platform.short_name = "A" and platform.short_name = "B"` | Conflicting value for 'platform.short_name' in an 'and' expression — use 'or' instead if either value should match. |
 | `additional_attribute_name = "foo"` | Field 'additional_attribute_name' isn't supported ... |
 
----
-
-*Implemented by [`parseAdvancedQuery.js`](../static/src/js/utils/parseAdvancedQuery.js);
-see [`parseAdvancedQuery.test.js`](../static/src/js/utils/__tests__/parseAdvancedQuery.test.js)
-for the full set of supported and rejected inputs.*
 
