@@ -21,26 +21,11 @@ export const serviceAssociationsSearch = {
           items: [
             {
               conceptId: 'S100000-TESTPROV',
-              longName: 'UARS Read Software',
-              orderOptions: {
-                __typename: 'OrderOptionList',
-                count: 1,
-                items: [
-                  {
-                    conceptId: 'OO10000-TESTPROV',
-                    name: 'Order Option'
-                  }
-                ]
-              }
+              longName: 'UARS Read Software'
             },
             {
               conceptId: 'S200000-TESTPROV',
-              longName: 'UARS Write Software',
-              orderOptions: {
-                __typename: 'OrderOptionList',
-                count: 0,
-                items: []
-              }
+              longName: 'UARS Write Software'
             }
           ]
         },

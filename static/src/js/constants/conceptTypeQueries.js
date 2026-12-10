@@ -2,8 +2,6 @@ import { GET_CITATION } from '@/js/operations/queries/getCitation'
 import { GET_CITATIONS } from '@/js/operations/queries/getCitations'
 import { GET_COLLECTION } from '@/js/operations/queries/getCollection'
 import { GET_COLLECTIONS } from '@/js/operations/queries/getCollections'
-import { GET_ORDER_OPTION } from '@/js/operations/queries/getOrderOption'
-import { GET_ORDER_OPTIONS } from '@/js/operations/queries/getOrderOptions'
 import { GET_SERVICE } from '@/js/operations/queries/getService'
 import { GET_SERVICES } from '@/js/operations/queries/getServices'
 import { GET_TOOL } from '@/js/operations/queries/getTool'
@@ -18,8 +16,6 @@ const conceptTypeQueries = {
   Citations: GET_CITATIONS,
   Collection: GET_COLLECTION,
   Collections: GET_COLLECTIONS,
-  OrderOption: GET_ORDER_OPTION,
-  OrderOptions: GET_ORDER_OPTIONS,
   Service: GET_SERVICE,
   Services: GET_SERVICES,
   Tool: GET_TOOL,

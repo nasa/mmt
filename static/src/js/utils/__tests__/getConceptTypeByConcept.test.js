@@ -37,12 +37,6 @@ describe('getConceptTypeByConcept', () => {
     })
   })
 
-  describe('when concept id starts with OO', () => {
-    test('returns order option type', () => {
-      expect(getConceptTypeByConceptId('OO12345-MMT_1')).toEqual('OrderOption')
-    })
-  })
-
   describe('when concept id does not start with known constants', () => {
     test('returns undefined', () => {
       expect(getConceptTypeByConceptId('xx12345')).toBe(undefined)

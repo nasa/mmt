@@ -8,7 +8,6 @@ import {
 } from 'react-router'
 
 import { GET_TOOL } from '@/js/operations/queries/getTool'
-import { GET_ORDER_OPTION } from '@/js/operations/queries/getOrderOption'
 
 import CollectionAssociationFormPage from '../CollectionAssociationFormPage'
 
@@ -197,72 +196,6 @@ describe('CollectionAssociationFormPage', () => {
 
       expect(await screen.findByText('Tools')).toBeInTheDocument()
       expect(screen.getByRole('heading', { name: 'Mock Tool Collection Association Search' })).toBeInTheDocument()
-    })
-  })
-
-  describe('when showing the header for an Order Option', () => {
-    test('should render the header', async () => {
-      const mocks = [{
-        request: {
-          query: GET_ORDER_OPTION,
-          variables: {
-            params: { conceptId: 'OO1234-MMT' }
-          }
-        },
-        result: {
-          data: {
-            orderOption: {
-              associationDetails: {
-                collections: [
-                  { conceptId: 'C1200000001-PROVIDER' },
-                  { conceptId: 'C1200000002-PROVIDER' }
-                ]
-              },
-              conceptId: 'OO1234-MMT',
-              deprecated: false,
-              description: 'Test Order Option Description',
-              form: 'Test Form',
-              name: 'Test Order Option',
-              nativeId: 'OO1234-MMT',
-              pageTitle: 'Test Order Option',
-              providerId: 'MMT_2',
-              revisionId: '1',
-              revisionDate: '2024-03-22T10:00:00.000Z',
-              scope: 'PROVIDER',
-              sortKey: 'Test Order Option',
-              collections: {
-                count: 2,
-                items: [
-                  {
-                    title: 'Test Collection 1',
-                    conceptId: 'C1200000001-PROVIDER',
-                    entryTitle: 'Test Collection 1',
-                    shortName: 'TEST_COLL_1',
-                    version: '1',
-                    provider: 'PROVIDER'
-                  },
-                  {
-                    title: 'Test Collection 2',
-                    conceptId: 'C1200000002-PROVIDER',
-                    entryTitle: 'Test Collection 2',
-                    shortName: 'TEST_COLL_2',
-                    version: '1',
-                    provider: 'PROVIDER'
-                  }
-                ]
-              }
-            }
-          }
-        }
-      }]
-
-      setup({
-        mocks,
-        pageUrl: '/order-options/OO1234-MMT/collection-association-search'
-      })
-
-      expect(await screen.findByText('Order Options')).toBeInTheDocument()
-      expect(screen.getByRole('heading', { name: 'Test Order Option Collection Association Search' })).toBeInTheDocument()
     })
   })
 

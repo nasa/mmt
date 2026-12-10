@@ -10,13 +10,6 @@ export const GET_SERVICE_ASSOCIATIONS = gql`
         items {
           conceptId
           longName
-          orderOptions {
-            count
-            items {
-              name
-              conceptId
-            }
-          }
         }
       }
     }

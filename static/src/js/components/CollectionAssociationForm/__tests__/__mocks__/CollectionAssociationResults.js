@@ -1,32 +1,7 @@
 import { CREATE_ASSOCIATION } from '@/js/operations/mutations/createAssociation'
 import { GET_COLLECTIONS } from '@/js/operations/queries/getCollections'
-import { GET_ORDER_OPTION } from '@/js/operations/queries/getOrderOption'
 import { GET_SERVICES } from '@/js/operations/queries/getServices'
 import { GET_TOOL } from '@/js/operations/queries/getTool'
-
-export const mockOrderOption = {
-  request: {
-    query: GET_ORDER_OPTION,
-    variables: {
-      params: {
-        conceptId: 'OO1257381321-EDF_OPS'
-      }
-    }
-  },
-  result: {
-    data: {
-      orderOption: {
-        deprecated: false,
-        name: 'Test Name',
-        description: 'Test Description',
-        form: 'Test Form',
-        scope: 'PROVIDER',
-        providerId: 'MMT_2',
-        __typename: 'OrderOption'
-      }
-    }
-  }
-}
 
 export const mockTool = {
   accessConstraints: null,

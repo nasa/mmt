@@ -2,8 +2,7 @@ import React, { Suspense } from 'react'
 import {
   render,
   screen,
-  waitFor,
-  within
+  waitFor
 } from '@testing-library/react'
 import {
   MemoryRouter,
@@ -12,7 +11,6 @@ import {
 } from 'react-router'
 import { MockedProvider } from '@apollo/client/testing'
 import userEvent from '@testing-library/user-event'
-import * as router from 'react-router'
 
 import ErrorBoundary from '@/js/components/ErrorBoundary/ErrorBoundary'
 import errorLogger from '@/js/utils/errorLogger'
@@ -93,36 +91,6 @@ describe('ManageServiceAssociation', () => {
       expect(await screen.findByText('Showing 2 service associations')).toBeInTheDocument()
       expect(screen.getByText('UARS Read Software')).toBeInTheDocument()
       expect(screen.getByText('UARS Write Software')).toBeInTheDocument()
-    })
-  })
-
-  describe('when a service association has an order option', () => {
-    test('renders a button that navigates to order option', async () => {
-      const navigateSpy = vi.fn()
-      vi.spyOn(router, 'useNavigate').mockImplementation(() => navigateSpy)
-
-      const { user } = setup({})
-
-      const rows = await screen.findAllByRole('row')
-      const orderOptionRow = rows[1]
-      expect(orderOptionRow).toHaveTextContent('UARS Read SoftwareOrder Option')
-
-      const orderOptionButton = within(orderOptionRow).getByRole('button', { name: 'Order Option' })
-      await user.click(orderOptionButton)
-
-      expect(navigateSpy).toHaveBeenCalledTimes(1)
-      expect(navigateSpy).toHaveBeenCalledWith('/order-options/OO10000-TESTPROV')
-    })
-  })
-
-  describe('when a service association has no order option', () => {
-    test('renders nothing to order option cell', async () => {
-      setup({})
-
-      const rows = await screen.findAllByRole('row')
-      const noOrderOptionRow = rows[2]
-
-      expect(noOrderOptionRow).toHaveTextContent('UARS Write Software')
     })
   })
 
