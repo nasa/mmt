@@ -248,15 +248,6 @@ describe('Layout component', () => {
             ]
           },
           {
-            title: 'Order Options',
-            children: [
-              {
-                title: 'All Order Options',
-                to: '/order-options'
-              }
-            ]
-          },
-          {
             title: 'Groups',
             children: [
               {
@@ -403,15 +394,6 @@ describe('Layout component', () => {
                 {
                   title: 'Drafts',
                   to: '/drafts/citations'
-                }
-              ]
-            },
-            {
-              title: 'Order Options',
-              children: [
-                {
-                  title: 'All Order Options',
-                  to: '/order-options'
                 }
               ]
             },

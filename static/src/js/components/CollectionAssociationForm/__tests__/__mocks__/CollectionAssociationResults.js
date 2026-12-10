@@ -387,8 +387,7 @@ export const createAssociationWithServiceRequest = {
     variables: {
       conceptId: 'S1000000000-TESTPROV',
       associatedConceptData: [{
-        concept_id: 'C12000001124-MMT_2',
-        data: { order_option: 'OO1257381321-EDF_OPS' }
+        concept_id: 'C12000001124-MMT_2'
       }]
     }
   },
