@@ -7,14 +7,43 @@ import {
 } from 'react-router'
 
 import Alert from 'react-bootstrap/Alert'
+import Collapse from 'react-bootstrap/Collapse'
 import FormControl from 'react-bootstrap/FormControl'
 import FormLabel from 'react-bootstrap/FormLabel'
 import FormText from 'react-bootstrap/FormText'
 
+import Button from '@/js/components/Button/Button'
 import CustomModal from '@/js/components/CustomModal/CustomModal'
 import parseAdvancedQuery from '@/js/utils/parseAdvancedQuery'
 
 import './AdvancedSearchModal.scss'
+
+const EXAMPLE_QUERIES = [
+  {
+    query: 'short_name = "ABC"',
+    description: 'Exact match on a field'
+  },
+  {
+    query: 'short_name ~= "ABC?23*"',
+    description: 'Wildcard match ("*" for any run of characters, "?" for a single one)'
+  },
+  {
+    query: 'platform.short_name = "Aqua" or platform.short_name = "Terra"',
+    description: 'Match either value with or'
+  },
+  {
+    query: '(platform.short_name = "Aqua" or platform.short_name = "Terra") and instrument.short_name = "MODIS" and not short_name ~= "*TEST*"',
+    description: 'Combine fields with and/or/not, and parentheses to group'
+  },
+  {
+    query: 'bounding_box = [-45, 15, 0, 25]',
+    description: 'Spatial search (west, south, east, north)'
+  },
+  {
+    query: 'temporal.start_date = "2020-01-01T00:00:00Z" and temporal.end_date = "2020-12-31T23:59:59Z"',
+    description: 'Temporal range search'
+  }
+]
 
 /**
  * @typedef {Object} AdvancedSearchModalProps
@@ -48,6 +77,7 @@ const AdvancedSearchModal = ({ show, toggleModal }) => {
 
   const [queryText, setQueryText] = useState('')
   const [searchError, setSearchError] = useState(null)
+  const [showExamples, setShowExamples] = useState(false)
 
   useEffect(() => {
     if (show) {
@@ -104,15 +134,11 @@ const AdvancedSearchModal = ({ show, toggleModal }) => {
               as="textarea"
               rows={4}
               className="font-monospace advanced-search-modal__query-textarea"
-              placeholder={
-                '(platform.short_name = "Aqua" or platform.short_name = "Terra")\n'
-                + 'and science_keywords.topic = "ATMOSPHERE"\n'
-                + 'and not short_name ~= "*TEST*"'
-              }
+              placeholder='short_name = "ABC"'
               value={queryText}
               onChange={onQueryTextChange}
             />
-            <FormText muted>
+            <FormText muted className="d-block">
               {'Combine fields with and, or, not. '}
               <a
                 href="https://wiki.earthdata.nasa.gov/spaces/CMR/pages/81072344/Metadata+Management+Tool+MMT+User+s+Guide#MetadataManagementTool(MMT)User'sGuide-FindandViewCollections"
@@ -121,7 +147,30 @@ const AdvancedSearchModal = ({ show, toggleModal }) => {
               >
                 See query syntax in the User&apos;s Guide
               </a>
+              {' · '}
+              <Button
+                className="p-0 align-baseline"
+                naked
+                variant="link"
+                onClick={() => setShowExamples(!showExamples)}
+              >
+                {showExamples ? 'Hide examples' : 'Show examples'}
+              </Button>
             </FormText>
+            <Collapse in={showExamples} unmountOnExit>
+              <div className="mt-2">
+                <dl className="advanced-search-modal__examples mb-0 small">
+                  {
+                    EXAMPLE_QUERIES.map(({ query, description }) => (
+                      <React.Fragment key={query}>
+                        <dt className="font-monospace">{query}</dt>
+                        <dd className="text-secondary">{description}</dd>
+                      </React.Fragment>
+                    ))
+                  }
+                </dl>
+              </div>
+            </Collapse>
             {
               searchError && (
                 <Alert className="mt-3 mb-0" variant="danger">

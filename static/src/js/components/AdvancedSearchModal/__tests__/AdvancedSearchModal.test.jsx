@@ -121,6 +121,27 @@ describe('when show is true', () => {
     expect(screen.getByRole('textbox', { name: 'Advanced search query' }))
       .toHaveValue('short_name = "ABC"')
   })
+
+  test('does not show the example queries until "Show examples" is clicked', () => {
+    setup()
+
+    expect(screen.queryByText('short_name = "ABC"')).not.toBeInTheDocument()
+  })
+})
+
+describe('when clicking "Show examples"', () => {
+  test('reveals a list of example queries, and clicking it again hides them', async () => {
+    const { user } = setup()
+
+    await user.click(screen.getByRole('button', { name: 'Show examples' }))
+
+    expect(screen.getByText('short_name = "ABC"')).toBeInTheDocument()
+    expect(screen.getByText('Exact match on a field')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Hide examples' }))
+
+    expect(screen.queryByText('short_name = "ABC"')).not.toBeInTheDocument()
+  })
 })
 
 describe('when the Cancel button is clicked', () => {
