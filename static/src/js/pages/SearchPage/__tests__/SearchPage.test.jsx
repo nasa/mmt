@@ -314,6 +314,17 @@ describe('SearchPage component', () => {
       })
     })
 
+    describe('when the user presses Enter in the search input', () => {
+      test('submits the search', async () => {
+        const searchInput = await screen.findByRole('textbox', { name: 'Search' })
+
+        await user.type(searchInput, 'search query{Enter}')
+
+        expect(navigateMock).toHaveBeenCalledTimes(1)
+        expect(navigateMock).toHaveBeenCalledWith('/services?keyword=search+query')
+      })
+    })
+
     describe('when submitting the search with a provider set', () => {
       test('sets the provider', async () => {
         const searchOptionsButton = screen.queryByRole('button', { name: 'Search Options' })

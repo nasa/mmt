@@ -18,6 +18,7 @@ import * as getConfig from 'sharedUtils/getConfig'
 
 import AuthContext from '@/js/context/AuthContext'
 import CollectionSelectionContextProvider from '@/js/providers/CollectionSelectionContextProvider/CollectionSelectionContextProvider'
+import useCollectionSelectionContext from '@/js/hooks/useCollectionSelectionContext'
 
 import { GET_COLLECTIONS } from '@/js/operations/queries/getCollections'
 
@@ -370,6 +371,419 @@ describe('when clicking the descending sort button for Entry Title', () => {
       pageSize: 25,
       sortKey: 'entry_title'
     })
+  })
+})
+
+describe('when selecting collection checkboxes', () => {
+  test('toggles the checkbox selection state', async () => {
+    searchAdvancedConceptIds.mockResolvedValue({
+      count: 2,
+      conceptIds: ['C1-TESTPROV', 'C2-MMT']
+    })
+
+    const mocks = [
+      buildCollectionsMock(['C1-TESTPROV', 'C2-MMT'], [
+        buildCollectionItem({
+          conceptId: 'C1-TESTPROV',
+          shortName: 'ShortName1',
+          provider: 'TESTPROV'
+        }),
+        buildCollectionItem({
+          conceptId: 'C2-MMT',
+          shortName: 'ShortName2',
+          provider: 'MMT'
+        })
+      ])
+    ]
+
+    const { user } = setup({ overrideMocks: mocks })
+
+    await screen.findByText('ShortName1')
+    const table = screen.getByRole('table')
+    const tableRows = within(table).getAllByRole('row')
+    const row1Checkbox = within(tableRows[1]).getByRole('checkbox')
+
+    expect(row1Checkbox).not.toBeChecked()
+
+    await user.click(row1Checkbox)
+
+    expect(row1Checkbox).toBeChecked()
+
+    await user.click(row1Checkbox)
+
+    expect(row1Checkbox).not.toBeChecked()
+  })
+
+  test('disables checkboxes from other providers once a collection is selected, with a tooltip explaining why', async () => {
+    searchAdvancedConceptIds.mockResolvedValue({
+      count: 2,
+      conceptIds: ['C1-TESTPROV', 'C2-MMT']
+    })
+
+    const mocks = [
+      buildCollectionsMock(['C1-TESTPROV', 'C2-MMT'], [
+        buildCollectionItem({
+          conceptId: 'C1-TESTPROV',
+          shortName: 'ShortName1',
+          provider: 'TESTPROV'
+        }),
+        buildCollectionItem({
+          conceptId: 'C2-MMT',
+          shortName: 'ShortName2',
+          provider: 'MMT'
+        })
+      ])
+    ]
+
+    const { user } = setup({ overrideMocks: mocks })
+
+    await screen.findByText('ShortName1')
+    const table = screen.getByRole('table')
+    const tableRows = within(table).getAllByRole('row')
+    const row1Checkbox = within(tableRows[1]).getByRole('checkbox')
+    const row2Checkbox = within(tableRows[2]).getByRole('checkbox')
+
+    expect(row2Checkbox).not.toBeDisabled()
+
+    await user.click(row1Checkbox)
+
+    expect(row1Checkbox).toBeChecked()
+    expect(row2Checkbox).toBeDisabled()
+
+    await user.hover(row2Checkbox)
+
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('Only TESTPROV collections can be selected')
+  })
+})
+
+describe('when selecting all collections on the page', () => {
+  test('disables the header checkbox when the page spans multiple providers, with a tooltip explaining why', async () => {
+    searchAdvancedConceptIds.mockResolvedValue({
+      count: 2,
+      conceptIds: ['C1-TESTPROV', 'C2-MMT']
+    })
+
+    const mocks = [
+      buildCollectionsMock(['C1-TESTPROV', 'C2-MMT'], [
+        buildCollectionItem({
+          conceptId: 'C1-TESTPROV',
+          shortName: 'ShortName1',
+          provider: 'TESTPROV'
+        }),
+        buildCollectionItem({
+          conceptId: 'C2-MMT',
+          shortName: 'ShortName2',
+          provider: 'MMT'
+        })
+      ])
+    ]
+
+    const { user } = setup({ overrideMocks: mocks })
+
+    await screen.findByText('ShortName1')
+    const table = screen.getByRole('table')
+    const headerColumn = within(table).getAllByRole('columnheader')[0]
+    const headerCheckbox = within(headerColumn).getByRole('checkbox')
+
+    expect(headerCheckbox).toBeDisabled()
+
+    await user.hover(headerCheckbox)
+
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('Filter by a provider to select all')
+  })
+
+  describe('when every row on the page shares the same provider', () => {
+    test('selects all of them, and toggling the header checkbox again clears the page selection', async () => {
+      searchAdvancedConceptIds.mockResolvedValue({
+        count: 2,
+        conceptIds: ['C1-TESTPROV', 'C2-TESTPROV']
+      })
+
+      const mocks = [
+        buildCollectionsMock(['C1-TESTPROV', 'C2-TESTPROV'], [
+          buildCollectionItem({
+            conceptId: 'C1-TESTPROV',
+            shortName: 'ShortName1',
+            provider: 'TESTPROV'
+          }),
+          buildCollectionItem({
+            conceptId: 'C2-TESTPROV',
+            shortName: 'ShortName2',
+            provider: 'TESTPROV'
+          })
+        ])
+      ]
+
+      const { user } = setup({ overrideMocks: mocks })
+
+      await screen.findByText('ShortName1')
+      const table = screen.getByRole('table')
+      const headerCheckbox = within(
+        within(table).getAllByRole('columnheader')[0]
+      ).getByRole('checkbox')
+
+      await user.click(headerCheckbox)
+
+      const tableRows = within(table).getAllByRole('row')
+      const row1Checkbox = within(tableRows[1]).getByRole('checkbox')
+      const row2Checkbox = within(tableRows[2]).getByRole('checkbox')
+
+      expect(row1Checkbox).toBeChecked()
+      expect(row2Checkbox).toBeChecked()
+      expect(headerCheckbox).toBeChecked()
+
+      await user.click(headerCheckbox)
+
+      expect(row1Checkbox).not.toBeChecked()
+      expect(row2Checkbox).not.toBeChecked()
+    })
+  })
+})
+
+describe('when a collection has tags', () => {
+  describe('when clicking the tag button', () => {
+    test('displays the modal', async () => {
+      searchAdvancedConceptIds.mockResolvedValue({
+        count: 1,
+        conceptIds: ['C1-TESTPROV']
+      })
+
+      const mocks = [
+        buildCollectionsMock(['C1-TESTPROV'], [
+          {
+            ...buildCollectionItem({
+              conceptId: 'C1-TESTPROV',
+              shortName: 'ShortName1',
+              provider: 'TESTPROV'
+            }),
+            tags: { 'test.tag.one': { data: 'Tag Data 1' } },
+            tagDefinitions: {
+              items: [{
+                conceptId: 'C100000',
+                description: 'Mock tag description',
+                originatorId: 'test.user',
+                revisionId: '1',
+                tagKey: 'Mock tag key'
+              }]
+            }
+          }
+        ])
+      ]
+
+      const { user } = setup({ overrideMocks: mocks })
+
+      await screen.findByText('ShortName1')
+      const table = screen.getByRole('table')
+      const tagCell = within(table).getByRole('button', { name: '1' })
+
+      await user.click(tagCell)
+
+      const modal = screen.getByRole('dialog')
+
+      expect(within(modal).getByText('1 tag')).toBeInTheDocument()
+      expect(within(modal).getByText('Tag Key:')).toBeInTheDocument()
+      expect(within(modal).getByText('test.tag.one')).toBeInTheDocument()
+      expect(within(modal).getByText('Description:')).toBeInTheDocument()
+      expect(within(modal).getByText('Mock tag description')).toBeInTheDocument()
+    })
+  })
+
+  describe('when clicking the close modal button', () => {
+    test('closes the modal', async () => {
+      searchAdvancedConceptIds.mockResolvedValue({
+        count: 1,
+        conceptIds: ['C1-TESTPROV']
+      })
+
+      const mocks = [
+        buildCollectionsMock(['C1-TESTPROV'], [
+          {
+            ...buildCollectionItem({
+              conceptId: 'C1-TESTPROV',
+              shortName: 'ShortName1',
+              provider: 'TESTPROV'
+            }),
+            tags: { 'test.tag.one': { data: 'Tag Data 1' } },
+            tagDefinitions: {
+              items: [{
+                conceptId: 'C100000',
+                description: 'Mock tag description',
+                originatorId: 'test.user',
+                revisionId: '1',
+                tagKey: 'Mock tag key'
+              }]
+            }
+          }
+        ])
+      ]
+
+      const { user } = setup({ overrideMocks: mocks })
+
+      await screen.findByText('ShortName1')
+      const table = screen.getByRole('table')
+      await user.click(within(table).getByRole('button', { name: '1' }))
+
+      const modal = screen.getByRole('dialog')
+      await user.click(within(modal).getByRole('button', { name: 'Close' }))
+
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    })
+  })
+})
+
+describe('with multiple pages of results', () => {
+  test('shows the pagination and pages to the next CMR result page on click', async () => {
+    searchAdvancedConceptIds.mockResolvedValue({
+      count: 26,
+      conceptIds: ['C1-TESTPROV']
+    })
+
+    const { user } = setup()
+
+    await screen.findByText('ShortName1')
+
+    const [pagination] = screen.getAllByRole('navigation', { name: 'Pagination Navigation' })
+    const pageTwoButton = within(pagination).getByRole('button', { name: 'Goto Page 2' })
+
+    await user.click(pageTwoButton)
+
+    await waitFor(() => {
+      expect(searchAdvancedConceptIds).toHaveBeenCalledWith('short_name = "ABC"', 'test-token-value', {
+        pageNum: 2,
+        pageSize: 25
+      })
+    })
+  })
+})
+
+describe('when the component unmounts before CMR responds', () => {
+  test('does not update state after unmount', async () => {
+    let resolveSearch
+    searchAdvancedConceptIds.mockReturnValue(new Promise((resolve) => {
+      resolveSearch = resolve
+    }))
+
+    const { unmount } = render(
+      <AuthContext.Provider value={{ tokenValue: 'test-token-value' }}>
+        <MemoryRouter initialEntries={['/collections?advancedQuery=short_name%20%3D%20%22ABC%22']}>
+          <MockedProvider mocks={defaultMocks}>
+            <CollectionSelectionContextProvider>
+              <Routes>
+                <Route
+                  path="/:type"
+                  element={<AdvancedSearchResultsList advancedQuery='short_name = "ABC"' limit={25} />}
+                />
+              </Routes>
+            </CollectionSelectionContextProvider>
+          </MockedProvider>
+        </MemoryRouter>
+      </AuthContext.Provider>
+    )
+
+    unmount()
+
+    resolveSearch({
+      count: 1,
+      conceptIds: ['C1-TESTPROV']
+    })
+
+    await waitFor(() => {
+      expect(searchAdvancedConceptIds).toHaveBeenCalledTimes(1)
+    })
+  })
+})
+
+describe('when cmr-graphql fails to hydrate the matched concept IDs', () => {
+  test('shows an error banner', async () => {
+    searchAdvancedConceptIds.mockResolvedValue({
+      count: 1,
+      conceptIds: ['C1-TESTPROV']
+    })
+
+    const mocks = [{
+      request: {
+        query: GET_COLLECTIONS,
+        variables: {
+          params: {
+            conceptId: ['C1-TESTPROV'],
+            limit: 1,
+            includeTags: '*',
+            includeNonOperational: true
+          }
+        }
+      },
+      error: new Error('cmr-graphql down')
+    }]
+
+    setup({ overrideMocks: mocks })
+
+    expect(await screen.findByText('Sorry!')).toBeInTheDocument()
+    expect(screen.getByText(/problem loading these collections/)).toBeInTheDocument()
+  })
+})
+
+describe('when a provider is already selected but no row on the page belongs to it', () => {
+  test('disables the header checkbox instead of silently selecting nothing, with a tooltip explaining why', async () => {
+    searchAdvancedConceptIds.mockResolvedValue({
+      count: 1,
+      conceptIds: ['C1-MMT']
+    })
+
+    const mocks = [
+      buildCollectionsMock(['C1-MMT'], [
+        buildCollectionItem({
+          conceptId: 'C1-MMT',
+          shortName: 'ShortName1',
+          provider: 'MMT'
+        })
+      ])
+    ]
+
+    const SeedSelection = () => {
+      const { toggleCollectionSelection } = useCollectionSelectionContext()
+
+      return (
+        <button
+          type="button"
+          onClick={() => toggleCollectionSelection('C-SEED-TESTPROV', 'TESTPROV')}
+        >
+          Seed TESTPROV selection
+        </button>
+      )
+    }
+
+    const user = userEvent.setup()
+
+    render(
+      <AuthContext.Provider value={{ tokenValue: 'test-token-value' }}>
+        <MemoryRouter initialEntries={['/collections?advancedQuery=short_name%20%3D%20%22ABC%22']}>
+          <MockedProvider mocks={mocks}>
+            <CollectionSelectionContextProvider>
+              <SeedSelection />
+              <Routes>
+                <Route
+                  path="/:type"
+                  element={<AdvancedSearchResultsList advancedQuery='short_name = "ABC"' limit={25} />}
+                />
+              </Routes>
+            </CollectionSelectionContextProvider>
+          </MockedProvider>
+        </MemoryRouter>
+      </AuthContext.Provider>
+    )
+
+    await user.click(screen.getByRole('button', { name: 'Seed TESTPROV selection' }))
+
+    await screen.findByText('ShortName1')
+    const table = screen.getByRole('table')
+    const headerColumn = within(table).getAllByRole('columnheader')[0]
+    const headerCheckbox = within(headerColumn).getByRole('checkbox')
+
+    expect(headerCheckbox).toBeDisabled()
+
+    await user.hover(headerCheckbox)
+
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('No collections on this page belong to TESTPROV.')
   })
 })
 

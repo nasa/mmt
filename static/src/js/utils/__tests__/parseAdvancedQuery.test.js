@@ -19,6 +19,18 @@ describe('parseAdvancedQuery', () => {
         condition: { short_name: 'ABC' }
       })
     })
+
+    test('unescapes \\" and \\\\ inside a quoted string', () => {
+      expect(parseAdvancedQuery('short_name = "A\\"B"')).toEqual({
+        condition: { short_name: 'A"B' }
+      })
+    })
+
+    test('allows a pattern-only field like concept_id without ~=', () => {
+      expect(parseAdvancedQuery('concept_id = "C1-PROV"')).toEqual({
+        condition: { concept_id: 'C1-PROV' }
+      })
+    })
   })
 
   describe('when given and/or/not combinations', () => {
@@ -130,6 +142,18 @@ describe('parseAdvancedQuery', () => {
       expect(() => parseAdvancedQuery(
         'platform.short_name = "A" and platform.short_name = "B"'
       )).toThrow(/Conflicting value for 'platform.short_name'/)
+    })
+
+    test('throws when a nested field path goes deeper than one subfield', () => {
+      expect(() => parseAdvancedQuery('platform.short_name.extra = "A"')).toThrow(/is too deep/)
+    })
+
+    test('throws when a boolean subfield is given a non-boolean value', () => {
+      expect(() => parseAdvancedQuery('platform.pattern = "notbool"')).toThrow(/expects a 'true'\/'false' value/)
+    })
+
+    test('throws when a non-boolean subfield is given a non-string value', () => {
+      expect(() => parseAdvancedQuery('platform.short_name = 5')).toThrow(/expects a quoted string value/)
     })
   })
 
@@ -250,6 +274,11 @@ describe('parseAdvancedQuery', () => {
       expect(() => parseAdvancedQuery('concept_id = "C123" [ignore_case=false]'))
         .toThrow(/case sensitive/)
     })
+
+    test('throws when ~= and an explicit [pattern=false] disagree', () => {
+      expect(() => parseAdvancedQuery('short_name ~= "A*" [pattern=false]'))
+        .toThrow(/implies pattern:true/)
+    })
   })
 
   describe('when given a bounding_box condition', () => {
@@ -298,6 +327,27 @@ describe('parseAdvancedQuery', () => {
     test('throws when a longitude subfield is out of range', () => {
       expect(() => parseAdvancedQuery('bounding_box.west = -200')).toThrow(/between -180 and 180/)
     })
+
+    test('throws when given pattern/ignore_case options', () => {
+      expect(() => parseAdvancedQuery('bounding_box = [-45, 15, 0, 25] [pattern=true]'))
+        .toThrow(/doesn't support pattern\/ignore_case options/)
+    })
+
+    test('throws when the bare form is given a non-array value', () => {
+      expect(() => parseAdvancedQuery('bounding_box = "ABC"')).toThrow(/expects either/)
+    })
+
+    test('throws when a subfield path goes deeper than one level', () => {
+      expect(() => parseAdvancedQuery('bounding_box.north.extra = 5')).toThrow(/is too deep/)
+    })
+
+    test('throws for an unknown subfield', () => {
+      expect(() => parseAdvancedQuery('bounding_box.middle = 5')).toThrow(/Unknown subfield 'middle'/)
+    })
+
+    test('throws when a subfield is given a non-number value', () => {
+      expect(() => parseAdvancedQuery('bounding_box.north = "ABC"')).toThrow(/expects a number/)
+    })
   })
 
   describe('when given a temporal condition', () => {
@@ -339,6 +389,19 @@ describe('parseAdvancedQuery', () => {
     test('throws when used without a subfield', () => {
       expect(() => parseAdvancedQuery('temporal = "2020-01-01"')).toThrow(/requires a subfield/)
     })
+
+    test('throws when a subfield path goes deeper than one level', () => {
+      expect(() => parseAdvancedQuery('temporal.start_date.extra = "2020-01-01"')).toThrow(/is too deep/)
+    })
+
+    test('throws for an unknown subfield', () => {
+      expect(() => parseAdvancedQuery('temporal.middle = "2020-01-01"')).toThrow(/Unknown subfield 'middle'/)
+    })
+
+    test('throws when given pattern/ignore_case options', () => {
+      expect(() => parseAdvancedQuery('temporal.start_date ~= "2020-01-01"'))
+        .toThrow(/doesn't support pattern\/ignore_case options/)
+    })
   })
 
   describe('when the query text is invalid', () => {
@@ -366,6 +429,18 @@ describe('parseAdvancedQuery', () => {
       expect(() => parseAdvancedQuery('short_name.foo = "A"')).toThrow(/doesn't take a subfield/)
     })
 
+    test('throws for a malformed dotted field path', () => {
+      expect(() => parseAdvancedQuery('platform..short_name = "A"')).toThrow(/Invalid field path/)
+    })
+
+    test('throws for a scalar field given a non-string value', () => {
+      expect(() => parseAdvancedQuery('short_name = 5')).toThrow(/expects a quoted string value/)
+    })
+
+    test('throws when a plain scalar field is given pattern/ignore_case options', () => {
+      expect(() => parseAdvancedQuery('keyword ~= "ABC"')).toThrow(/doesn't support pattern\/ignore_case options/)
+    })
+
     test('throws for an unterminated string', () => {
       expect(() => parseAdvancedQuery('short_name = "A')).toThrow(/Unterminated string literal/)
     })
@@ -376,6 +451,35 @@ describe('parseAdvancedQuery', () => {
 
     test('throws for trailing tokens after a complete expression', () => {
       expect(() => parseAdvancedQuery('short_name = "A" short_name = "B"')).toThrow(/Unexpected/)
+    })
+
+    test('throws for an unexpected character', () => {
+      expect(() => parseAdvancedQuery('short_name = "A" $ short_name = "B"')).toThrow(/Unexpected character '\$'/)
+    })
+
+    test('throws for a dangling minus sign with no digits', () => {
+      expect(() => parseAdvancedQuery('provider = -')).toThrow(/Invalid number/)
+    })
+
+    test('throws for an unknown bracket option', () => {
+      expect(() => parseAdvancedQuery('short_name = "A" [foo=true]')).toThrow(/Unknown option 'foo'/)
+    })
+
+    test('throws when a comparison is missing its value', () => {
+      expect(() => parseAdvancedQuery('short_name = )')).toThrow(/Expected a value for 'short_name'/)
+    })
+
+    test('describes a quoted string in the error when a field name was expected', () => {
+      expect(() => parseAdvancedQuery('"ABC" = "X"')).toThrow(/found "ABC"/)
+    })
+
+    test('describes a boolean/number literal in the error when a field name was expected', () => {
+      expect(() => parseAdvancedQuery('true = "X"')).toThrow(/found true/)
+      expect(() => parseAdvancedQuery('5 = "X"')).toThrow(/found 5/)
+    })
+
+    test('describes a keyword token in the error when a field name was expected', () => {
+      expect(() => parseAdvancedQuery('and short_name = "A"')).toThrow(/found 'and'/)
     })
   })
 })
