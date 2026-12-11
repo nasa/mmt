@@ -782,6 +782,8 @@ describe('when a provider is already selected but no row on the page belongs to 
       )
     }
 
+    vi.spyOn(getConfig, 'getApplicationConfig').mockImplementation(() => ({ bulkUpdateEnabled: true }))
+
     const user = userEvent.setup()
 
     render(

@@ -236,6 +236,77 @@ describe('SearchPage component', () => {
     })
   })
 
+  describe('when an unrelated searchParams change happens, e.g. sorting or paging', () => {
+    // Simulates what clicking a column's sort button does to the URL -- it only touches
+    // sortKey/page, not keyword/provider -- without relying on the mocked useNavigate.
+    const SimulateSortChange = () => {
+      const [, setSearchParams] = useSearchParams()
+
+      return (
+        <button
+          type="button"
+          onClick={
+            () => setSearchParams((current) => {
+              current.set('sortKey', '-shortName')
+
+              return current
+            })
+          }
+        >
+          Simulate sort change
+        </button>
+      )
+    }
+
+    test('preserves an unsubmitted keyword draft instead of resetting it to the URL value', async () => {
+      const user = userEvent.setup()
+
+      render(
+        <AppContext.Provider value={
+          {
+            user: {},
+            login: vi.fn(),
+            logout: vi.fn(),
+            setProviderId: vi.fn()
+          }
+        }
+        >
+          <MemoryRouter initialEntries={['/collections?keyword=test']}>
+            <MockedProvider mocks={[singlePageCollectionSearch, providerResults]}>
+              <NotificationsContextProvider>
+                <CollectionSelectionContextProvider>
+                  <Routes>
+                    <Route
+                      path="/:type"
+                      element={
+                        (
+                          <>
+                            <SimulateSortChange />
+                            <SearchPage />
+                          </>
+                        )
+                      }
+                    />
+                  </Routes>
+                </CollectionSelectionContextProvider>
+              </NotificationsContextProvider>
+            </MockedProvider>
+          </MemoryRouter>
+        </AppContext.Provider>
+      )
+
+      const keywordInput = await screen.findByRole('textbox', { name: 'Search' })
+      expect(keywordInput).toHaveValue('test')
+
+      await user.clear(keywordInput)
+      await user.type(keywordInput, 'draft')
+
+      await user.click(screen.getByRole('button', { name: 'Simulate sort change' }))
+
+      expect(keywordInput).toHaveValue('draft')
+    })
+  })
+
   describe('when searching for services', () => {
     beforeEach(() => {
       setup({
