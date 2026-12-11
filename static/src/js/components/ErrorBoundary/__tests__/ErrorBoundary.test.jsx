@@ -11,6 +11,14 @@ const setup = () => {
   )
 }
 
+beforeEach(() => {
+  vi.clearAllMocks()
+
+  fetch.mockImplementation(() => Promise.resolve({
+    text: () => Promise.resolve()
+  }))
+})
+
 describe('ErrorBoundary', () => {
   describe('when there is no errors', () => {
     test('renders the children with no error', async () => {
@@ -35,6 +43,17 @@ describe('ErrorBoundary', () => {
       )
 
       expect(screen.getByText('Test for ErrorBoundary')).toBeInTheDocument()
+
+      expect(fetch).toHaveBeenCalledTimes(1)
+
+      const [, options] = fetch.mock.calls[0]
+      const body = JSON.parse(options.body)
+
+      expect(body).toEqual(expect.objectContaining({
+        message: 'Test for ErrorBoundary',
+        userMessage: 'Test for ErrorBoundary',
+        action: 'ErrorBoundary'
+      }))
     })
   })
 
@@ -62,6 +81,17 @@ describe('ErrorBoundary', () => {
       )
 
       expect(screen.getByText('Error retrieving groups. Please refresh')).toBeInTheDocument()
+
+      expect(fetch).toHaveBeenCalledTimes(1)
+
+      const [, options] = fetch.mock.calls[0]
+      const body = JSON.parse(options.body)
+
+      expect(body).toEqual(expect.objectContaining({
+        message: 'An unknown error occurred',
+        userMessage: 'Error retrieving groups. Please refresh',
+        action: 'ErrorBoundary'
+      }))
     })
   })
 })
