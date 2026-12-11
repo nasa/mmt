@@ -281,7 +281,7 @@ const buildLeafCondition = ({
 }) => {
   const [topField, subField, ...rest] = fieldPath.split('.')
 
-  if (!(topField in FIELD_DEFINITIONS)) {
+  if (!Object.hasOwn(FIELD_DEFINITIONS, topField)) {
     throw new Error(`Unknown field '${topField}'.`)
   }
 
@@ -353,8 +353,9 @@ const buildLeafCondition = ({
       throw new Error(`'${fieldPath}' expects a ${expectedType === 'string' ? 'quoted string' : expectedType}.`)
     }
 
-    if ((subField === 'recurring_start_day' || subField === 'recurring_end_day') && (value < 0 || value > 366)) {
-      throw new Error(`'${fieldPath}' must be between 0 and 366, got ${value}.`)
+    const isRecurringDay = subField === 'recurring_start_day' || subField === 'recurring_end_day'
+    if (isRecurringDay && (!Number.isInteger(value) || value < 0 || value > 366)) {
+      throw new Error(`'${fieldPath}' must be an integer between 0 and 366, got ${value}.`)
     }
 
     return { [topField]: { [subField]: value } }
@@ -462,6 +463,17 @@ const buildLeafCondition = ({
   return { [topField]: condition }
 }
 
+// Flattens nested `and` wrapper nodes (never `or`/`not`) so a parenthesized AND group's
+// pieces can still merge with outer siblings -- AND is associative, so this is safe.
+// Example: flattenAndNodes([{ and: [a, b] }, c]) => [a, b, c]
+const flattenAndNodes = (items) => items.flatMap((item) => {
+  const keys = Object.keys(item)
+
+  return (keys.length === 1 && keys[0] === 'and' && Array.isArray(item.and))
+    ? flattenAndNodes(item.and)
+    : [item]
+})
+
 // Merges sibling `and` leaves on the same nested field into one object, since the
 // schema applies all of a nested field's subfields to a single entry.
 // Example: mergeAndSiblings([{ platform: { short_name: 'A' } }, { platform: { long_name: 'Alpha' } }]) => [{ platform: { short_name: 'A', long_name: 'Alpha' } }]
@@ -469,7 +481,7 @@ const mergeAndSiblings = (items) => {
   const merged = []
   const indexByField = new Map()
 
-  items.forEach((item) => {
+  flattenAndNodes(items).forEach((item) => {
     const [field] = Object.keys(item)
     const isNestedLeaf = Object.keys(item).length === 1
       && !!NESTED_SUBFIELDS[field]
@@ -499,6 +511,27 @@ const mergeAndSiblings = (items) => {
   })
 
   return merged
+}
+
+// Walks the final condition tree and throws on any object-shaped `bounding_box` leaf
+// missing a corner -- the array form is already checked for exactly 4 numbers at parse time.
+// Example: validateBoundingBoxCompleteness({ bounding_box: { west: -45 } }) throws "'bounding_box' needs all of north, south, east, and west together (missing: north, south, east)."
+const validateBoundingBoxCompleteness = (node) => {
+  const keys = Object.keys(node)
+  const [key] = keys
+
+  if (keys.length !== 1) return
+
+  if ((key === 'and' || key === 'or') && Array.isArray(node[key])) {
+    node[key].forEach(validateBoundingBoxCompleteness)
+  } else if (key === 'not') {
+    validateBoundingBoxCompleteness(node.not)
+  } else if (key === 'bounding_box' && typeof node.bounding_box === 'object' && !Array.isArray(node.bounding_box)) {
+    const missing = BOUNDING_BOX_ARRAY_ORDER.filter((corner) => !(corner in node.bounding_box))
+    if (missing.length > 0) {
+      throw new Error(`'bounding_box' needs all of north, south, east, and west together (missing: ${missing.join(', ')}).`)
+    }
+  }
 }
 
 /**
@@ -723,6 +756,8 @@ const parseAdvancedQuery = (input) => {
   if (pos !== tokens.length) {
     throw new Error(`Unexpected ${describeToken(tokens[pos])} after a complete expression.`)
   }
+
+  validateBoundingBoxCompleteness(condition)
 
   return { condition }
 }

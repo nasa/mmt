@@ -9,7 +9,8 @@ import {
   MemoryRouter,
   Routes,
   Route,
-  useNavigate
+  useNavigate,
+  useSearchParams
 } from 'react-router'
 
 import AppContext from '@/js/context/AppContext'
@@ -156,6 +157,82 @@ describe('SearchPage component', () => {
         expect(await screen.findByText('Advanced Search')).toBeInTheDocument()
         expect(screen.getByRole('textbox', { name: 'Advanced search query' })).toBeInTheDocument()
       })
+    })
+  })
+
+  describe('when advanced search becomes active', () => {
+    // Simulates what AdvancedSearchModal's navigate() does to the URL, without relying
+    // on the mocked useNavigate above, since this test is about SearchBar's own reaction
+    // to that URL change, not AdvancedSearchModal's navigation itself.
+    const SimulateAdvancedQuery = () => {
+      const [, setSearchParams] = useSearchParams()
+
+      return (
+        <button
+          type="button"
+          onClick={
+            () => setSearchParams((current) => {
+              current.delete('keyword')
+              current.delete('provider')
+              current.set('advancedQuery', 'short_name = "XYZ"')
+
+              return current
+            })
+          }
+        >
+          Simulate advanced search
+        </button>
+      )
+    }
+
+    test('resets the standard keyword input and provider selection instead of showing stale filters', async () => {
+      const user = userEvent.setup()
+
+      render(
+        <AppContext.Provider value={
+          {
+            user: {},
+            login: vi.fn(),
+            logout: vi.fn(),
+            setProviderId: vi.fn()
+          }
+        }
+        >
+          <MemoryRouter initialEntries={['/collections?keyword=test&provider=TESTPROV']}>
+            <MockedProvider mocks={[singlePageCollectionSearch, providerResults]}>
+              <NotificationsContextProvider>
+                <CollectionSelectionContextProvider>
+                  <Routes>
+                    <Route
+                      path="/:type"
+                      element={
+                        (
+                          <>
+                            <SimulateAdvancedQuery />
+                            <SearchPage />
+                          </>
+                        )
+                      }
+                    />
+                  </Routes>
+                </CollectionSelectionContextProvider>
+              </NotificationsContextProvider>
+            </MockedProvider>
+          </MemoryRouter>
+        </AppContext.Provider>
+      )
+
+      const keywordInput = await screen.findByRole('textbox', { name: 'Search' })
+      expect(keywordInput).toHaveValue('test')
+
+      await user.click(screen.getByRole('button', { name: 'Simulate advanced search' }))
+
+      await waitFor(() => {
+        expect(keywordInput).toHaveValue('')
+      })
+
+      await user.click(screen.getByRole('button', { name: 'Search Options' }))
+      expect(screen.getByRole('combobox')).toHaveValue('')
     })
   })
 

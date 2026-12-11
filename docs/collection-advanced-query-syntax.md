@@ -29,8 +29,9 @@ rather than silently producing the wrong search.
 
 ## Basic comparisons
 
-A comparison is `field = "value"`. Field names and the `and`/`or`/`not`/`true`/`false`
-keywords are case-insensitive; string values keep whatever case you quote them with.
+A comparison is `field = "value"`. Field names are case-sensitive; the `and`/`or`/`not`/
+`true`/`false` keywords are case-insensitive; string values keep whatever case you quote
+them with.
 
 ```
 short_name = "ABC"
@@ -241,6 +242,10 @@ named subfields when you're building the box up one side at a time (e.g. combini
 shape. Longitudes (`west`/`east`) must be between -180 and 180; latitudes (`south`/`north`)
 between -90 and 90.
 
+The named-subfield form must still end up with all four sides specified somewhere, even
+across `and`/parentheses — CMR rejects a partial box outright. `bounding_box.west = -45`
+alone, or split across an `or`/`not`, is rejected with a clear error rather than sent to CMR.
+
 Combine with other conditions the usual way:
 
 **Query**
@@ -331,7 +336,7 @@ temporal.start_date = "2020-01-01T00:00:00Z" and temporal.end_date = "2020-12-31
 | Subfield | Type |
 |---|---|
 | `start_date`, `end_date` | quoted date-time string |
-| `recurring_start_day`, `recurring_end_day` | number, 0–366 |
+| `recurring_start_day`, `recurring_end_day` | integer, 0–366 |
 | `exclude_boundary` | `true` / `false` |
 
 Combined with a non-temporal condition:

@@ -144,6 +144,59 @@ describe('parseAdvancedQuery', () => {
       )).toThrow(/Conflicting value for 'platform.short_name'/)
     })
 
+    test('merges across a parenthesized and group with an outer sibling, not just at the same level', () => {
+      expect(parseAdvancedQuery(
+        '(bounding_box.west = -45 and short_name = "X") and bounding_box.south = 15 and bounding_box.east = 0 and bounding_box.north = 25'
+      )).toEqual({
+        condition: {
+          and: [
+            {
+              bounding_box: {
+                west: -45,
+                south: 15,
+                east: 0,
+                north: 25
+              }
+            },
+            { short_name: 'X' }
+          ]
+        }
+      })
+    })
+
+    test('does not merge a nested field out of a parenthesized or group', () => {
+      expect(parseAdvancedQuery(
+        '(platform.short_name = "A" or short_name = "X") and platform.long_name = "B"'
+      )).toEqual({
+        condition: {
+          and: [
+            {
+              or: [
+                { platform: { short_name: 'A' } },
+                { short_name: 'X' }
+              ]
+            },
+            { platform: { long_name: 'B' } }
+          ]
+        }
+      })
+    })
+
+    test('does not merge a nested field out of a parenthesized not group', () => {
+      expect(parseAdvancedQuery(
+        'not (platform.short_name = "A" and short_name = "X")'
+      )).toEqual({
+        condition: {
+          not: {
+            and: [
+              { platform: { short_name: 'A' } },
+              { short_name: 'X' }
+            ]
+          }
+        }
+      })
+    })
+
     test('throws when a nested field path goes deeper than one subfield', () => {
       expect(() => parseAdvancedQuery('platform.short_name.extra = "A"')).toThrow(/is too deep/)
     })
@@ -333,6 +386,21 @@ describe('parseAdvancedQuery', () => {
         .toThrow(/doesn't support pattern\/ignore_case options/)
     })
 
+    test('throws when the named-subfield form is missing one or more corners', () => {
+      expect(() => parseAdvancedQuery('bounding_box.west = -45'))
+        .toThrow(/needs all of north, south, east, and west together \(missing: south, east, north\)/)
+
+      expect(() => parseAdvancedQuery('bounding_box.west = -45 and bounding_box.south = 15'))
+        .toThrow(/missing: east, north/)
+    })
+
+    test('still throws for an incomplete box split across a parenthesized or or not group', () => {
+      expect(() => parseAdvancedQuery('(bounding_box.west = -45 or short_name = "X") and bounding_box.south = 15'))
+        .toThrow(/needs all of north, south, east, and west/)
+
+      expect(() => parseAdvancedQuery('not bounding_box.west = -45')).toThrow(/needs all of north, south, east, and west/)
+    })
+
     test('throws when the bare form is given a non-array value', () => {
       expect(() => parseAdvancedQuery('bounding_box = "ABC"')).toThrow(/expects either/)
     })
@@ -382,6 +450,11 @@ describe('parseAdvancedQuery', () => {
       expect(() => parseAdvancedQuery('temporal.recurring_start_day = 400')).toThrow(/between 0 and 366/)
     })
 
+    test('throws when a recurring day is not an integer', () => {
+      expect(() => parseAdvancedQuery('temporal.recurring_start_day = 1.5')).toThrow(/must be an integer/)
+      expect(() => parseAdvancedQuery('temporal.recurring_end_day = 2.1')).toThrow(/must be an integer/)
+    })
+
     test('throws when a date subfield is given a non-string value', () => {
       expect(() => parseAdvancedQuery('temporal.start_date = true')).toThrow(/expects a quoted string/)
     })
@@ -411,6 +484,12 @@ describe('parseAdvancedQuery', () => {
 
     test('throws for an unknown field', () => {
       expect(() => parseAdvancedQuery('not_a_field = "A"')).toThrow(/Unknown field 'not_a_field'/)
+    })
+
+    test('throws for a field name inherited from Object.prototype instead of treating it as a known field', () => {
+      expect(() => parseAdvancedQuery('toString = "X"')).toThrow(/Unknown field 'toString'/)
+      expect(() => parseAdvancedQuery('constructor = "X"')).toThrow(/Unknown field 'constructor'/)
+      expect(() => parseAdvancedQuery('hasOwnProperty = "X"')).toThrow(/Unknown field 'hasOwnProperty'/)
     })
 
     test('throws for an unsupported field', () => {

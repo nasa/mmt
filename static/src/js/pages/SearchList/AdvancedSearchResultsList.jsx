@@ -83,15 +83,22 @@ const AdvancedSearchResultsList = ({ advancedQuery, limit }) => {
     status: 'loading',
     count: 0,
     conceptIds: [],
-    errorMessage: null
+    errorMessage: null,
+    key: null
   })
+
+  // Identifies which request idsState belongs to, so a render with new inputs (e.g. a
+  // just-changed advancedQuery) but not-yet-updated idsState is treated as loading
+  // instead of showing the previous query's results under the new query's label.
+  const requestKey = [advancedQuery, activePage, limit, tokenValue, cmrSortKey].join('|')
 
   useEffect(() => {
     let cancelled = false
 
     setIdsState((previous) => ({
       ...previous,
-      status: 'loading'
+      status: 'loading',
+      key: requestKey
     }))
 
     searchAdvancedConceptIds(advancedQuery, tokenValue, {
@@ -107,7 +114,8 @@ const AdvancedSearchResultsList = ({ advancedQuery, limit }) => {
             status: 'error',
             count: 0,
             conceptIds: [],
-            errorMessage: 'There was a problem searching CMR. Please try again.'
+            errorMessage: 'There was a problem searching CMR. Please try again.',
+            key: requestKey
           })
 
           return
@@ -117,7 +125,8 @@ const AdvancedSearchResultsList = ({ advancedQuery, limit }) => {
           status: 'success',
           count: result.count,
           conceptIds: result.conceptIds,
-          errorMessage: null
+          errorMessage: null,
+          key: requestKey
         })
       })
       .catch((error) => {
@@ -127,7 +136,8 @@ const AdvancedSearchResultsList = ({ advancedQuery, limit }) => {
           status: 'error',
           count: 0,
           conceptIds: [],
-          errorMessage: error.message
+          errorMessage: error.message,
+          key: requestKey
         })
       })
 
@@ -269,20 +279,49 @@ const AdvancedSearchResultsList = ({ advancedQuery, limit }) => {
     )
   }, [])
 
-  const loading = idsState.status === 'loading' || (!skipCollectionsQuery && collectionsLoading)
+  const isRequestStale = idsState.key !== requestKey
+  const loading = idsState.status === 'loading' || isRequestStale || (!skipCollectionsQuery && collectionsLoading)
   const errorMessage = idsState.status === 'error'
     ? idsState.errorMessage
     : (collectionsError && 'There was a problem loading these collections. Please try again.')
 
+  // Rendered above the loading/error/results states alike -- the modal can't clear an
+  // active query itself (an empty query is rejected as invalid), so this is the only
+  // escape hatch back to a standard search, even while loading or errored.
+  const filterBar = (
+    <Row className="mb-3">
+      <Col className="d-flex align-items-center gap-2">
+        <span className="text-secondary">
+          {'Advanced filter: '}
+          <span className="font-monospace">{advancedQuery}</span>
+        </span>
+        <Button
+          className="p-0"
+          naked
+          onClick={clearAdvancedQuery}
+          variant="link"
+        >
+          Clear
+        </Button>
+      </Col>
+    </Row>
+  )
+
   if (loading) {
     return (
-      <LoadingTable />
+      <>
+        {filterBar}
+        <LoadingTable />
+      </>
     )
   }
 
   if (errorMessage) {
     return (
-      <ErrorBanner message={errorMessage} />
+      <>
+        {filterBar}
+        <ErrorBanner message={errorMessage} />
+      </>
     )
   }
 
@@ -407,22 +446,7 @@ const AdvancedSearchResultsList = ({ advancedQuery, limit }) => {
 
   return (
     <>
-      <Row className="mb-3">
-        <Col className="d-flex align-items-center gap-2">
-          <span className="text-secondary">
-            {'Advanced filter: '}
-            <span className="font-monospace">{advancedQuery}</span>
-          </span>
-          <Button
-            className="p-0"
-            naked
-            onClick={clearAdvancedQuery}
-            variant="link"
-          >
-            Clear
-          </Button>
-        </Col>
-      </Row>
+      {filterBar}
       <Row>
         <Col sm={12}>
           <ControlledPaginatedContent

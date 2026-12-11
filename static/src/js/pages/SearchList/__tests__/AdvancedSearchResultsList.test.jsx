@@ -76,9 +76,6 @@ const buildCollectionItem = ({
   revisionDate: '2024-01-01 00:00:00'
 })
 
-// The default, most-common-case cmr-graphql response: one hydrated row for the one
-// concept ID most tests have CMR return. Tests needing a genuinely different response
-// (e.g. multiple rows, or explicitly none) pass `overrideMocks` instead.
 const defaultMocks = [
   buildCollectionsMock(['C1-TESTPROV'], [
     buildCollectionItem({
@@ -132,12 +129,14 @@ beforeEach(() => {
 })
 
 describe('while the concept IDs are being fetched from CMR', () => {
-  test('renders the loading table', () => {
+  test('renders the loading table alongside the filter and Clear control', () => {
     searchAdvancedConceptIds.mockReturnValue(new Promise(() => {}))
 
     setup()
 
     expect(screen.queryByRole('columnheader')).not.toBeInTheDocument()
+    expect(screen.getByText('short_name = "ABC"')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Clear' })).toBeInTheDocument()
   })
 })
 
@@ -194,7 +193,6 @@ describe('when CMR returns matching concept IDs', () => {
       conceptIds: ['C2-TESTPROV', 'C1-TESTPROV']
     })
 
-    // The mocked cmr-graphql response returns C1 first, C2 second -- the opposite of CMR's order above
     const mocks = [
       buildCollectionsMock(['C2-TESTPROV', 'C1-TESTPROV'], [
         buildCollectionItem({
@@ -268,23 +266,33 @@ describe('when clicking the Clear button', () => {
 })
 
 describe('when the CMR concept ID search fails', () => {
-  test('shows an error banner', async () => {
+  test('shows an error banner alongside the filter and Clear control, not instead of them', async () => {
     searchAdvancedConceptIds.mockResolvedValue(null)
 
-    setup()
+    const { user } = setup()
 
     expect(await screen.findByText('Sorry!')).toBeInTheDocument()
     expect(screen.getByText(/problem searching CMR/)).toBeInTheDocument()
+
+    expect(screen.getByText('short_name = "ABC"')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Clear' }))
+
+    await waitFor(() => {
+      expect(screen.getByTestId('search-params-probe')).toHaveTextContent('')
+    })
   })
 })
 
 describe('when a query that does not parse reaches this component', () => {
-  test('shows the parser error as a banner', async () => {
+  test('shows the parser error as a banner alongside the filter and Clear control', async () => {
     searchAdvancedConceptIds.mockRejectedValue(new Error("Unknown field 'not_a_field'."))
 
     setup({ advancedQuery: 'not_a_field = "A"' })
 
     expect(await screen.findByText(/Unknown field 'not_a_field'/)).toBeInTheDocument()
+    expect(screen.getByText('not_a_field = "A"')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Clear' })).toBeInTheDocument()
   })
 })
 
@@ -327,18 +335,19 @@ describe('when clicking the ascending sort button for Short Name', () => {
 
     await user.click(within(shortNameHeader).getByRole('button', { name: /Sort Short Name in ascending order/ }))
 
-    await waitFor(() => {
-      expect(within(shortNameHeader).getByRole('button', { name: /Sort Short Name in ascending order/ }))
-        .not.toHaveClass('table__sort-button--inactive')
-    })
+    await screen.findByText('ShortName1')
+    const sortedShortNameHeader = within(screen.getByRole('table')).getAllByRole('columnheader')[1]
 
-    expect(within(shortNameHeader).getByRole('button', { name: /Sort Short Name in descending order/ }))
+    expect(within(sortedShortNameHeader).getByRole('button', { name: /Sort Short Name in ascending order/ }))
+      .not.toHaveClass('table__sort-button--inactive')
+
+    expect(within(sortedShortNameHeader).getByRole('button', { name: /Sort Short Name in descending order/ }))
       .toHaveClass('table__sort-button--inactive')
 
     expect(searchAdvancedConceptIds).toHaveBeenCalledWith('short_name = "ABC"', 'test-token-value', {
       pageNum: 1,
       pageSize: 25,
-      sortKey: '-short_name'
+      sortKey: 'short_name'
     })
   })
 })
@@ -358,19 +367,40 @@ describe('when clicking the descending sort button for Entry Title', () => {
 
     await user.click(within(entryTitleHeader).getByRole('button', { name: /Sort Entry Title in descending order/ }))
 
-    await waitFor(() => {
-      expect(within(entryTitleHeader).getByRole('button', { name: /Sort Entry Title in descending order/ }))
-        .not.toHaveClass('table__sort-button--inactive')
-    })
+    await screen.findByText('ShortName1')
+    const sortedEntryTitleHeader = within(screen.getByRole('table')).getAllByRole('columnheader')[3]
 
-    expect(within(entryTitleHeader).getByRole('button', { name: /Sort Entry Title in ascending order/ }))
+    expect(within(sortedEntryTitleHeader).getByRole('button', { name: /Sort Entry Title in descending order/ }))
+      .not.toHaveClass('table__sort-button--inactive')
+
+    expect(within(sortedEntryTitleHeader).getByRole('button', { name: /Sort Entry Title in ascending order/ }))
       .toHaveClass('table__sort-button--inactive')
 
     expect(searchAdvancedConceptIds).toHaveBeenCalledWith('short_name = "ABC"', 'test-token-value', {
       pageNum: 1,
       pageSize: 25,
-      sortKey: 'entry_title'
+      sortKey: '-entry_title'
     })
+  })
+})
+
+describe('when something unrelated to the query or page re-renders the component', () => {
+  test('keeps showing the already-loaded results instead of flashing back to loading', async () => {
+    searchAdvancedConceptIds.mockResolvedValue({
+      count: 1,
+      conceptIds: ['C1-TESTPROV']
+    })
+
+    const { user } = setup()
+
+    await screen.findByText('ShortName1')
+    const table = screen.getByRole('table')
+    const checkbox = within(table).getAllByRole('checkbox')[1]
+
+    await user.click(checkbox)
+
+    expect(checkbox).toBeChecked()
+    expect(screen.getByText('ShortName1')).toBeInTheDocument()
   })
 })
 

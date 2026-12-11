@@ -64,11 +64,12 @@ const SearchBar = () => {
 
   const toggleAdvancedSearchModal = (nextState) => setShowAdvancedSearchModal(nextState)
 
+  // Keeps the standard keyword/provider inputs in sync with the URL -- in particular,
+  // resets them when Advanced Search takes over (it replaces the URL with just
+  // `?advancedQuery=`), instead of leaving them showing a stale standard filter.
   useEffect(() => {
-    const currentSearchProvider = searchParams.get('provider')
-    if (currentSearchProvider) {
-      setSearchProvider(currentSearchProvider)
-    }
+    setSearchKeyword(searchParams.get('keyword') || '')
+    setSearchProvider(searchParams.get('provider') || undefined)
   }, [searchParams])
 
   const {
@@ -178,7 +179,7 @@ const SearchBar = () => {
                     !providersLoading && !providersError && (
                       <FormSelect
                         name="provider"
-                        value={searchProvider}
+                        value={searchProvider || ''}
                         onChange={onSearchProviderChange}
                       >
                         <option value="">Search all providers</option>
