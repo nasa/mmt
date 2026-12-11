@@ -129,19 +129,60 @@ describe('when the request to CMR fails', () => {
     expect(errorLogger).toHaveBeenCalledTimes(1)
     expect(errorLogger).toHaveBeenCalledWith(expect.any(Error), 'searchAdvancedConceptIds: fetchCollectionSearch')
   })
+})
 
-  test('logs the error and returns null on a non-ok response', async () => {
+describe('when CMR rejects the query with a non-ok response', () => {
+  test('throws CMR\'s own validation message when the response body has one', async () => {
     global.fetch = vi.fn(() => Promise.resolve({
       ok: false,
-      status: 500
+      status: 400,
+      json: () => Promise.resolve({
+        errors: ['parameter [temporal] is invalid: temporal date range is invalid']
+      })
     }))
 
-    const result = await searchAdvancedConceptIds('short_name = "ABC"', null, {
-      pageNum: 1,
-      pageSize: 25
-    })
+    await expect(
+      searchAdvancedConceptIds('temporal.start_date = "2020-01-01"', null, {
+        pageNum: 1,
+        pageSize: 25
+      })
+    ).rejects.toThrow('parameter [temporal] is invalid: temporal date range is invalid')
 
-    expect(result).toBeNull()
+    expect(errorLogger).toHaveBeenCalledTimes(1)
+    expect(errorLogger).toHaveBeenCalledWith(expect.any(Error), 'searchAdvancedConceptIds: fetchCollectionSearch')
+  })
+
+  test('joins multiple CMR validation messages into one error', async () => {
+    global.fetch = vi.fn(() => Promise.resolve({
+      ok: false,
+      status: 400,
+      json: () => Promise.resolve({
+        errors: ['first problem', 'second problem']
+      })
+    }))
+
+    await expect(
+      searchAdvancedConceptIds('short_name = "ABC"', null, {
+        pageNum: 1,
+        pageSize: 25
+      })
+    ).rejects.toThrow('first problem second problem')
+  })
+
+  test('falls back to a generic message when the response body has no errors', async () => {
+    global.fetch = vi.fn(() => Promise.resolve({
+      ok: false,
+      status: 500,
+      json: () => Promise.reject(new Error('not json'))
+    }))
+
+    await expect(
+      searchAdvancedConceptIds('short_name = "ABC"', null, {
+        pageNum: 1,
+        pageSize: 25
+      })
+    ).rejects.toThrow('CMR returned 500 while searching collections')
+
     expect(errorLogger).toHaveBeenCalledTimes(1)
   })
 })

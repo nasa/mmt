@@ -296,6 +296,20 @@ describe('when a query that does not parse reaches this component', () => {
   })
 })
 
+describe('when CMR rejects a query that parsed locally', () => {
+  test('shows CMR\'s own validation message as a banner alongside the filter and Clear control', async () => {
+    searchAdvancedConceptIds.mockRejectedValue(
+      new Error('parameter [temporal] is invalid: temporal date range is invalid')
+    )
+
+    setup({ advancedQuery: 'temporal.start_date = "2020-01-01"' })
+
+    expect(await screen.findByText(/temporal date range is invalid/)).toBeInTheDocument()
+    expect(screen.getByText('temporal.start_date = "2020-01-01"')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Clear' })).toBeInTheDocument()
+  })
+})
+
 describe('sortable columns', () => {
   test('only offers sort buttons on Short Name, Entry Title, Provider, and Last Modified', async () => {
     searchAdvancedConceptIds.mockResolvedValue({
