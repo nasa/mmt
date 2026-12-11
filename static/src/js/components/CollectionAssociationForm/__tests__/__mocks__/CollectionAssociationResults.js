@@ -1,6 +1,5 @@
 import { CREATE_ASSOCIATION } from '@/js/operations/mutations/createAssociation'
 import { GET_COLLECTIONS } from '@/js/operations/queries/getCollections'
-import { GET_SERVICES } from '@/js/operations/queries/getServices'
 import { GET_TOOL } from '@/js/operations/queries/getTool'
 
 export const mockTool = {
@@ -333,62 +332,12 @@ export const getCollectionsMockPage2 = {
   }
 }
 
-export const getServices = {
-  request: {
-    query: GET_SERVICES,
-    variables: {
-      params: {
-        limit: 2000
-      }
-    }
-  },
-  result: {
-    data: {
-      services: {
-        count: 1,
-        items: [
-          {
-            conceptId: 'S1000000000-TESTPROV',
-            name: 'Service Name 1',
-            longName: 'Service Long Name 1',
-            providerId: 'TESTPROV',
-            revisionDate: '2023-11-30 00:00:00',
-            revisionId: '1',
-            userId: 'admin'
-          }
-        ]
-      }
-    }
-  }
-}
-
 export const createAssociationRequest = {
   request: {
     query: CREATE_ASSOCIATION,
     variables: {
       conceptId: 'T1200000098-MMT_2',
       associatedConceptIds: ['C12000001124-MMT_2']
-    }
-  },
-  result: {
-    data: {
-      createAssociation: {
-        associatedConceptId: 'C1200000035-SEDAC',
-        conceptId: 'TLA1200000140-CMR',
-        revisionId: 2
-      }
-    }
-  }
-}
-
-export const createAssociationWithServiceRequest = {
-  request: {
-    query: CREATE_ASSOCIATION,
-    variables: {
-      conceptId: 'S1000000000-TESTPROV',
-      associatedConceptData: [{
-        concept_id: 'C12000001124-MMT_2'
-      }]
     }
   },
   result: {
