@@ -474,12 +474,27 @@ const flattenAndNodes = (items) => items.flatMap((item) => {
     : [item]
 })
 
-// Merges sibling `and` leaves on the same nested field into one object, since the
-// schema applies all of a nested field's subfields to a single entry.
+const OPTION_KEYS = ['pattern', 'ignore_case']
+
+// A nested leaf is a pure option leaf when every one of its subfield keys is itself
+// 'pattern'/'ignore_case' (e.g. from 'platform.pattern = true' on its own), as opposed to
+// one riding along with a value subfield via '~=' or a bracket option.
+// Example: isPureOptionLeaf({ pattern: true }) => true; isPureOptionLeaf({ short_name: 'A', pattern: true }) => false
+const isPureOptionLeaf = (props) => {
+  const keys = Object.keys(props)
+
+  return keys.length > 0 && keys.every((key) => BOOLEAN_SUBFIELDS.has(key))
+}
+
+// Merges sibling `and` leaves on the same nested field into one object, since a
+// pattern/ignore_case option on that object applies to all of its subfields -- so a
+// '~='/bracket option only merges with a sibling whose own options agree, and a
+// same-subfield pattern conflict stays separate rather than merging or throwing.
 // Example: mergeAndSiblings([{ platform: { short_name: 'A' } }, { platform: { long_name: 'Alpha' } }]) => [{ platform: { short_name: 'A', long_name: 'Alpha' } }]
 const mergeAndSiblings = (items) => {
   const merged = []
   const indexByField = new Map()
+  const declaredOptionsByField = new Map()
 
   flattenAndNodes(items).forEach((item) => {
     const [field] = Object.keys(item)
@@ -488,25 +503,63 @@ const mergeAndSiblings = (items) => {
       && typeof item[field] === 'object'
       && !Array.isArray(item[field])
 
-    if (isNestedLeaf && indexByField.has(field)) {
-      const existingProps = merged[indexByField.get(field)][field]
-      const newProps = item[field]
+    if (!isNestedLeaf) {
+      merged.push(item)
 
+      return
+    }
+
+    const newProps = item[field]
+    const isPureOption = isPureOptionLeaf(newProps)
+
+    if (!indexByField.has(field)) {
+      indexByField.set(field, merged.length)
+      declaredOptionsByField.set(field, isPureOption ? { ...newProps } : {})
+      merged.push(item)
+
+      return
+    }
+
+    const existingProps = merged[indexByField.get(field)][field]
+    const declaredOptions = declaredOptionsByField.get(field)
+
+    if (isPureOption) {
       Object.entries(newProps).forEach(([key, value]) => {
         if (key in existingProps && existingProps[key] !== value) {
           throw new Error(`Conflicting value for '${field}.${key}' in an 'and' expression — use 'or' instead if either value should match.`)
         }
 
         existingProps[key] = value
+        declaredOptions[key] = value
       })
 
       return
     }
 
-    if (isNestedLeaf) {
-      indexByField.set(field, merged.length)
+    const optionsCompatible = OPTION_KEYS.every((key) => {
+      const incoming = key in newProps ? newProps[key] : declaredOptions[key]
+
+      return incoming === existingProps[key]
+    })
+
+    if (optionsCompatible) {
+      const conflictingKey = Object.keys(newProps).find((key) => (
+        key in existingProps && existingProps[key] !== newProps[key]
+      ))
+
+      if (!conflictingKey) {
+        Object.assign(existingProps, newProps)
+
+        return
+      }
+
+      if (existingProps.pattern !== true) {
+        throw new Error(`Conflicting value for '${field}.${conflictingKey}' in an 'and' expression — use 'or' instead if either value should match.`)
+      }
     }
 
+    indexByField.set(field, merged.length)
+    declaredOptionsByField.set(field, {})
     merged.push(item)
   })
 

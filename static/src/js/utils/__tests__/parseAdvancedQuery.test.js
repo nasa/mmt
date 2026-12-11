@@ -281,16 +281,75 @@ describe('parseAdvancedQuery', () => {
       })
     })
 
-    test('merges a ~= nested comparison with a sibling subfield the same way AND always merges', () => {
+    test('does not merge a ~= nested comparison into a sibling subfield with no options, so the option does not spread to it', () => {
       expect(parseAdvancedQuery(
         'platform.short_name ~= "A*" and platform.long_name = "Alpha"'
       )).toEqual({
         condition: {
+          and: [
+            {
+              platform: {
+                short_name: 'A*',
+                pattern: true
+              }
+            },
+            { platform: { long_name: 'Alpha' } }
+          ]
+        }
+      })
+    })
+
+    test('merges a ~= nested comparison with a sibling subfield that carries the same pattern option', () => {
+      expect(parseAdvancedQuery(
+        'platform.short_name ~= "A*" and platform.long_name ~= "B*"'
+      )).toEqual({
+        condition: {
           platform: {
             short_name: 'A*',
-            pattern: true,
-            long_name: 'Alpha'
+            long_name: 'B*',
+            pattern: true
           }
+        }
+      })
+    })
+
+    test('does not merge a bracket ignore_case option into a sibling subfield with no options', () => {
+      expect(parseAdvancedQuery(
+        'platform.short_name = "aqua" and platform.any = "Aqua" [ignore_case=false]'
+      )).toEqual({
+        condition: {
+          and: [
+            { platform: { short_name: 'aqua' } },
+            {
+              platform: {
+                any: 'Aqua',
+                ignore_case: false
+              }
+            }
+          ]
+        }
+      })
+    })
+
+    test('keeps two conflicting patterns on the same subfield as separate and conditions instead of throwing', () => {
+      expect(parseAdvancedQuery(
+        'platform.short_name ~= "A*" and platform.short_name ~= "*a"'
+      )).toEqual({
+        condition: {
+          and: [
+            {
+              platform: {
+                short_name: 'A*',
+                pattern: true
+              }
+            },
+            {
+              platform: {
+                short_name: '*a',
+                pattern: true
+              }
+            }
+          ]
         }
       })
     })
