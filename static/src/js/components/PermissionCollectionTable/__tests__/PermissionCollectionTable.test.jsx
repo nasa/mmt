@@ -44,7 +44,6 @@ const setup = ({
               'Collection',
               'Draft',
               'Grid',
-              'OrderOption',
               'Permission',
               'Service',
               'Subscription',

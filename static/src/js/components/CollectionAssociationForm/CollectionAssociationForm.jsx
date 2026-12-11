@@ -12,11 +12,7 @@ import {
   useParams,
   useSearchParams
 } from 'react-router'
-import {
-  useLazyQuery,
-  useMutation,
-  useQuery
-} from '@apollo/client'
+import { useLazyQuery, useMutation } from '@apollo/client'
 import { camelCase, cloneDeep } from 'lodash-es'
 
 import moment from 'moment'
@@ -50,7 +46,6 @@ import useNotificationsContext from '@/js/hooks/useNotificationsContext'
 
 import { CREATE_ASSOCIATION } from '@/js/operations/mutations/createAssociation'
 import { GET_COLLECTIONS } from '@/js/operations/queries/getCollections'
-import conceptIdTypes from '@/js/constants/conceptIdTypes'
 import conceptTypeQueries from '@/js/constants/conceptTypeQueries'
 
 /**
@@ -114,38 +109,6 @@ const CollectionAssociationForm = () => {
 
   const uiSchema = cloneDeep(collectionAssociationUiSchema)
   const schema = cloneDeep(collectionAssociation)
-
-  const { data: serviceData } = useQuery(conceptTypeQueries.Services, {
-    variables: {
-      params: {
-        limit: 2000
-      }
-    },
-    skip: derivedConceptType !== conceptIdTypes.O
-  })
-
-  if (derivedConceptType === conceptIdTypes.O) {
-    const { required } = schema
-    required.push('ServiceField')
-
-    const rows = uiSchema['ui:layout_grid']['ui:row']
-    rows.unshift(
-      {
-        'ui:row': [
-          {
-            'ui:col': {
-              md: 12,
-              children: ['ServiceField']
-            }
-          }
-        ]
-      }
-    )
-
-    uiSchema.ServiceField['ui:options'].enumOptions = serviceData?.services.items?.map(
-      (service) => service.name
-    ).sort()
-  }
 
   // Validate ummMetadata
   const { errors: validationErrors } = validator.validateFormData(searchFormData, schema)
@@ -268,34 +231,16 @@ const CollectionAssociationForm = () => {
   // Handles selected collection association button by calling CREATE_ASSOCIATION mutation
   const handleAssociateSelectedCollection = () => {
     setIsAssociatingCollections(true)
-    let variables = {
+    const variables = {
       conceptId,
       associatedConceptIds: collectionConceptIds
-    }
-
-    if (derivedConceptType === conceptIdTypes.O) {
-      const serviceItems = serviceData?.services.items
-      const { ServiceField: name } = searchFormData
-      const serviceConceptId = serviceItems?.filter((service) => service.name === name)[0].conceptId
-      const associatedConceptData = collectionConceptIds.map((collectionConceptId) => ({
-        concept_id: collectionConceptId,
-        data: { order_option: conceptId }
-      }))
-      variables = {
-        conceptId: serviceConceptId,
-        associatedConceptData
-      }
     }
 
     createAssociationMutation({
       variables,
       onCompleted: () => {
         setIsAssociatingCollections(false)
-        if (derivedConceptType === conceptIdTypes.O) {
-          navigate(`/order-options/${conceptId}`)
-        } else {
-          navigate(`/${pluralize(camelCase(derivedConceptType)).toLowerCase()}/${conceptId}/collection-association`)
-        }
+        navigate(`/${pluralize(camelCase(derivedConceptType)).toLowerCase()}/${conceptId}/collection-association`)
 
         addNotification({
           message: 'Created association successfully',

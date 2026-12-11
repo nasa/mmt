@@ -241,15 +241,6 @@ const Layout = ({ className, displayNav }) => {
                                 ]
                               },
                               {
-                                title: 'Order Options',
-                                children: [
-                                  {
-                                    to: '/order-options',
-                                    title: 'All Order Options'
-                                  }
-                                ]
-                              },
-                              {
                                 title: 'Groups',
                                 children: [
                                   {

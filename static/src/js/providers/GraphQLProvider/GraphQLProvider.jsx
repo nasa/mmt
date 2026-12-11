@@ -49,9 +49,6 @@ const cache = new InMemoryCache({
     Grid: {
       keyFields: keyFieldsFunction
     },
-    OrderOption: {
-      keyFields: keyFieldsFunction
-    },
     Service: {
       keyFields: keyFieldsFunction
     },

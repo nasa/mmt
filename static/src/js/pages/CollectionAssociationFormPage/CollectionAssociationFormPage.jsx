@@ -12,7 +12,6 @@ import LoadingBanner from '@/js/components/LoadingBanner/LoadingBanner'
 import Page from '@/js/components/Page/Page'
 import PageHeader from '@/js/components/PageHeader/PageHeader'
 
-import conceptIdTypes from '@/js/constants/conceptIdTypes'
 import conceptTypeQueries from '@/js/constants/conceptTypeQueries'
 
 import getConceptTypeByConceptId from '@/js/utils/getConceptTypeByConceptId'
@@ -58,11 +57,10 @@ const CollectionAssociationFormPageHeader = () => {
             label: name,
             to: `/${pluralize(toKebabCase(derivedConceptType)).toLowerCase()}/${conceptId}`
           },
-          derivedConceptType !== conceptIdTypes.O
-            ? {
-              label: 'Collection Associations',
-              to: `/${pluralize(toKebabCase(derivedConceptType)).toLowerCase()}/${conceptId}/collection-association`
-            } : {},
+          {
+            label: 'Collection Associations',
+            to: `/${pluralize(toKebabCase(derivedConceptType)).toLowerCase()}/${conceptId}/collection-association`
+          },
           {
             label: 'Collection Association Search',
             active: true

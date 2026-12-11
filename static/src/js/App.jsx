@@ -22,9 +22,6 @@ import ManageCitationAssociationsPage from '@/js/pages/ManageCitationAssociation
 import ManageCollectionAssociationPage from '@/js/pages/ManageCollectionAssociationPage/ManageCollectionAssociationPage'
 import ManageServiceAssociationsPage from '@/js/pages/ManageServiceAssociationsPage/ManageServiceAssociationsPage'
 import MetadataFormPage from '@/js/pages/MetadataFormPage/MetadataFormPage'
-import OrderOptionFormPage from '@/js/pages/OrderOptionFormPage/OrderOptionFormPage'
-import OrderOptionListPage from '@/js/pages/OrderOptionListPage/OrderOptionListPage'
-import OrderOptionPage from '@/js/pages/OrderOptionPage/OrderOptionPage'
 import PermissionListPage from '@/js/pages/PermissionListPage/PermissionListPage'
 import PermissionFormPage from '@/js/pages/PermissionFormPage/PermissionFormPage'
 import PermissionPage from '@/js/pages/PermissionPage/PermissionPage'
@@ -188,22 +185,6 @@ export const App = () => {
             {
               path: '/permissions/:conceptId',
               element: <PermissionPage />
-            },
-            {
-              path: '/order-options',
-              element: <OrderOptionListPage />
-            },
-            {
-              path: '/order-options/new',
-              element: <OrderOptionFormPage />
-            },
-            {
-              path: '/order-options/:conceptId/edit',
-              element: <OrderOptionFormPage />
-            },
-            {
-              path: '/order-options/:conceptId',
-              element: <OrderOptionPage />
             },
             {
               path: '/groups',
