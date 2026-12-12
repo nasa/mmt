@@ -352,7 +352,11 @@ describe('GroupForm', () => {
         await user.click(modalSubmit)
 
         expect(errorLogger).toHaveBeenCalledTimes(1)
-        expect(errorLogger).toHaveBeenCalledWith('Error creating group', 'GroupForm: createGroupMutation')
+        expect(errorLogger).toHaveBeenCalledWith(
+          expect.any(Error),
+          'GroupForm: createGroupMutation',
+          'Error creating group'
+        )
       })
     })
 
@@ -690,7 +694,11 @@ describe('GroupForm', () => {
         await user.click(submitButton)
 
         expect(errorLogger).toHaveBeenCalledTimes(1)
-        expect(errorLogger).toHaveBeenCalledWith('Error updating group', 'GroupForm: updateGroupMutation')
+        expect(errorLogger).toHaveBeenCalledWith(
+          expect.any(Error),
+          'GroupForm: updateGroupMutation',
+          'Error updating group'
+        )
       })
     })
   })
