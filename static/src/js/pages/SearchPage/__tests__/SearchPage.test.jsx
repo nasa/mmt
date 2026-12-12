@@ -9,7 +9,8 @@ import {
   MemoryRouter,
   Routes,
   Route,
-  useNavigate
+  useNavigate,
+  useSearchParams
 } from 'react-router'
 
 import AppContext from '@/js/context/AppContext'
@@ -139,6 +140,171 @@ describe('SearchPage component', () => {
         expect(await screen.findByText('All Collections')).toBeInTheDocument()
       })
     })
+
+    test('renders the advanced search filter button and its helper text', async () => {
+      expect(await screen.findByRole('button', { name: /Advanced search filters/i })).toBeInTheDocument()
+      expect(screen.getByText('New: Filter button opens the Advanced Query modal')).toBeInTheDocument()
+    })
+
+    describe('when the advanced search filter button is clicked', () => {
+      test('opens the Advanced Search modal', async () => {
+        const user = userEvent.setup()
+
+        const filterButton = await screen.findByRole('button', { name: /Advanced search filters/i })
+
+        await user.click(filterButton)
+
+        expect(await screen.findByText('Advanced Search')).toBeInTheDocument()
+        expect(screen.getByRole('textbox', { name: 'Advanced search query' })).toBeInTheDocument()
+      })
+    })
+  })
+
+  describe('when advanced search becomes active', () => {
+    // Simulates what AdvancedSearchModal's navigate() does to the URL, without relying
+    // on the mocked useNavigate above, since this test is about SearchBar's own reaction
+    // to that URL change, not AdvancedSearchModal's navigation itself.
+    const SimulateAdvancedQuery = () => {
+      const [, setSearchParams] = useSearchParams()
+
+      return (
+        <button
+          type="button"
+          onClick={
+            () => setSearchParams((current) => {
+              current.delete('keyword')
+              current.delete('provider')
+              current.set('advancedQuery', 'short_name = "XYZ"')
+
+              return current
+            })
+          }
+        >
+          Simulate advanced search
+        </button>
+      )
+    }
+
+    test('resets the standard keyword input and provider selection instead of showing stale filters', async () => {
+      const user = userEvent.setup()
+
+      render(
+        <AppContext.Provider value={
+          {
+            user: {},
+            login: vi.fn(),
+            logout: vi.fn(),
+            setProviderId: vi.fn()
+          }
+        }
+        >
+          <MemoryRouter initialEntries={['/collections?keyword=test&provider=TESTPROV']}>
+            <MockedProvider mocks={[singlePageCollectionSearch, providerResults]}>
+              <NotificationsContextProvider>
+                <CollectionSelectionContextProvider>
+                  <Routes>
+                    <Route
+                      path="/:type"
+                      element={
+                        (
+                          <>
+                            <SimulateAdvancedQuery />
+                            <SearchPage />
+                          </>
+                        )
+                      }
+                    />
+                  </Routes>
+                </CollectionSelectionContextProvider>
+              </NotificationsContextProvider>
+            </MockedProvider>
+          </MemoryRouter>
+        </AppContext.Provider>
+      )
+
+      const keywordInput = await screen.findByRole('textbox', { name: 'Search' })
+      expect(keywordInput).toHaveValue('test')
+
+      await user.click(screen.getByRole('button', { name: 'Simulate advanced search' }))
+
+      await waitFor(() => {
+        expect(keywordInput).toHaveValue('')
+      })
+
+      await user.click(screen.getByRole('button', { name: 'Search Options' }))
+      expect(screen.getByRole('combobox')).toHaveValue('')
+    })
+  })
+
+  describe('when an unrelated searchParams change happens, e.g. sorting or paging', () => {
+    // Simulates what clicking a column's sort button does to the URL -- it only touches
+    // sortKey/page, not keyword/provider -- without relying on the mocked useNavigate.
+    const SimulateSortChange = () => {
+      const [, setSearchParams] = useSearchParams()
+
+      return (
+        <button
+          type="button"
+          onClick={
+            () => setSearchParams((current) => {
+              current.set('sortKey', '-shortName')
+
+              return current
+            })
+          }
+        >
+          Simulate sort change
+        </button>
+      )
+    }
+
+    test('preserves an unsubmitted keyword draft instead of resetting it to the URL value', async () => {
+      const user = userEvent.setup()
+
+      render(
+        <AppContext.Provider value={
+          {
+            user: {},
+            login: vi.fn(),
+            logout: vi.fn(),
+            setProviderId: vi.fn()
+          }
+        }
+        >
+          <MemoryRouter initialEntries={['/collections?keyword=test']}>
+            <MockedProvider mocks={[singlePageCollectionSearch, providerResults]}>
+              <NotificationsContextProvider>
+                <CollectionSelectionContextProvider>
+                  <Routes>
+                    <Route
+                      path="/:type"
+                      element={
+                        (
+                          <>
+                            <SimulateSortChange />
+                            <SearchPage />
+                          </>
+                        )
+                      }
+                    />
+                  </Routes>
+                </CollectionSelectionContextProvider>
+              </NotificationsContextProvider>
+            </MockedProvider>
+          </MemoryRouter>
+        </AppContext.Provider>
+      )
+
+      const keywordInput = await screen.findByRole('textbox', { name: 'Search' })
+      expect(keywordInput).toHaveValue('test')
+
+      await user.clear(keywordInput)
+      await user.type(keywordInput, 'draft')
+
+      await user.click(screen.getByRole('button', { name: 'Simulate sort change' }))
+
+      expect(keywordInput).toHaveValue('draft')
+    })
   })
 
   describe('when searching for services', () => {
@@ -196,6 +362,13 @@ describe('SearchPage component', () => {
     test('renders the search input with correct placeholder for non-citations', async () => {
       const searchInput = await screen.findByRole('textbox', { name: 'Search' })
       expect(searchInput).toHaveAttribute('placeholder', 'Enter a search term')
+    })
+
+    test('does not render the advanced search filter button', async () => {
+      expect(await screen.findByText('All Tools')).toBeInTheDocument()
+
+      expect(screen.queryByRole('button', { name: /Advanced search filters/i })).not.toBeInTheDocument()
+      expect(screen.queryByText('New: Filter button opens the Advanced Query modal')).not.toBeInTheDocument()
     })
   })
 
@@ -283,6 +456,17 @@ describe('SearchPage component', () => {
         expect(searchInput).toHaveValue('search query')
 
         await user.click(searchSubmitButton)
+
+        expect(navigateMock).toHaveBeenCalledTimes(1)
+        expect(navigateMock).toHaveBeenCalledWith('/services?keyword=search+query')
+      })
+    })
+
+    describe('when the user presses Enter in the search input', () => {
+      test('submits the search', async () => {
+        const searchInput = await screen.findByRole('textbox', { name: 'Search' })
+
+        await user.type(searchInput, 'search query{Enter}')
 
         expect(navigateMock).toHaveBeenCalledTimes(1)
         expect(navigateMock).toHaveBeenCalledWith('/services?keyword=search+query')

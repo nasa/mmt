@@ -16,7 +16,11 @@ import {
   orderBy
 } from 'lodash-es'
 
-import { FaSearch, FaExclamationCircle } from 'react-icons/fa'
+import {
+  FaSearch,
+  FaExclamationCircle,
+  FaSlidersH
+} from 'react-icons/fa'
 
 import Alert from 'react-bootstrap/Alert'
 import ButtonGroup from 'react-bootstrap/ButtonGroup'
@@ -32,6 +36,7 @@ import Spinner from 'react-bootstrap/Spinner'
 
 import { useQuery } from '@apollo/client'
 import { GET_PROVIDERS } from '@/js/operations/queries/getProviders'
+import AdvancedSearchModal from '@/js/components/AdvancedSearchModal/AdvancedSearchModal'
 import Button from '@/js/components/Button/Button'
 import For from '@/js/components/For/For'
 import getHumanizedNameFromTypeParam from '../../utils/getHumanizedNameFromTypeParam'
@@ -49,17 +54,27 @@ const SearchBar = () => {
   const [searchProvider, setSearchProvider] = useState()
   // Set the input with the value from the keyword search param if one exists
   const [searchKeyword, setSearchKeyword] = useState(searchParams.get('keyword') || '')
+  const [showAdvancedSearchModal, setShowAdvancedSearchModal] = useState(false)
+
+  const isCollectionSearch = searchTypeFromPath === 'collections'
 
   const placeholderText = searchTypeFromPath.toLowerCase() === 'citations'
     ? 'Search by science keyword'
     : 'Enter a search term'
 
+  const toggleAdvancedSearchModal = (nextState) => setShowAdvancedSearchModal(nextState)
+
+  const keywordParam = searchParams.get('keyword') || ''
+  const providerParam = searchParams.get('provider') || undefined
+  const advancedQueryParam = searchParams.get('advancedQuery')
+
+  // Keeps the standard keyword/provider inputs in sync with the URL, including
+  // resetting them when Advanced Search takes over. Depends only on the actual filter
+  // values and advanced mode, so an unsubmitted draft survives a sort/page-only change.
   useEffect(() => {
-    const currentSearchProvider = searchParams.get('provider')
-    if (currentSearchProvider) {
-      setSearchProvider(currentSearchProvider)
-    }
-  }, [searchParams])
+    setSearchKeyword(keywordParam)
+    setSearchProvider(providerParam)
+  }, [keywordParam, providerParam, advancedQueryParam])
 
   const {
     data: providersData,
@@ -93,114 +108,145 @@ const SearchBar = () => {
   }, [])
 
   return (
-    <Form
-      className="d-flex flex-row"
-      onSubmit={
-        (e) => {
-          onSearchSubmit()
-          e.preventDefault()
+    <div>
+      <Form
+        className="d-flex flex-row"
+        onSubmit={
+          (e) => {
+            onSearchSubmit()
+            e.preventDefault()
+          }
         }
-      }
-    >
-      <FormGroup>
-        <InputGroup>
-          <FormLabel className="visually-hidden" htmlFor="search_mmt">
-            Search
-          </FormLabel>
-          <FormControl
-            id="search_mmt"
-            style={
-              {
-                width: '16rem'
-              }
-            }
-            className="rounded-start-1"
-            type="text"
-            placeholder={placeholderText}
-            value={searchKeyword}
-            onChange={onSearchChange}
-          />
-          <Dropdown align="end" as={ButtonGroup}>
-            <Button
-              className="d-flex align-items-center"
-              variant="primary"
-              onClick={onSearchSubmit}
-              type="submit"
-            >
-              <FaSearch className="me-2" />
+      >
+        <FormGroup>
+          <InputGroup>
+            <FormLabel className="visually-hidden" htmlFor="search_mmt">
               Search
-            </Button>
-            <Dropdown.Toggle
-              split
-              variant="primary"
-              id="search-options-dropdown"
-              aria-label="Search Options"
+            </FormLabel>
+            <FormControl
+              id="search_mmt"
+              style={
+                {
+                  width: '16rem'
+                }
+              }
+              className="rounded-start-1"
+              type="text"
+              placeholder={placeholderText}
+              value={searchKeyword}
+              onChange={onSearchChange}
             />
-            <DropdownMenu
-              id="search-options-dropdown"
-              className="bg-light-dark p-3 shadow"
+            <Dropdown align="end" as={ButtonGroup}>
+              <Button
+                className="d-flex align-items-center"
+                variant="primary"
+                onClick={onSearchSubmit}
+                type="submit"
+              >
+                <FaSearch className="me-2" />
+                Search
+              </Button>
+              <Dropdown.Toggle
+                split
+                variant="primary"
+                id="search-options-dropdown"
+                aria-label="Search Options"
+              />
+              <DropdownMenu
+                id="search-options-dropdown"
+                className="bg-light-dark p-3 shadow"
+              >
+                <div style={{ width: '15rem ' }}>
+                  <FormLabel className="d-block mb-1 small">
+                    Select a provider
+                  </FormLabel>
+                  {
+                    providersLoading && (
+                      <div className="d-flex align-items-center gap-2">
+                        <Spinner size="sm" />
+                        Loading available providers...
+                      </div>
+                    )
+                  }
+                  {
+                    !providersLoading && providersError && (
+                      <Alert
+                        className="d-flex align-items-center gap-2 mb-0"
+                        variant="danger"
+                      >
+                        <FaExclamationCircle title="An exclamation point in a circle" />
+                        There was an error loading available providers
+                      </Alert>
+                    )
+                  }
+                  {
+                    !providersLoading && !providersError && (
+                      <FormSelect
+                        name="provider"
+                        value={searchProvider || ''}
+                        onChange={onSearchProviderChange}
+                      >
+                        <option value="">Search all providers</option>
+                        {
+                          !providersLoading && !providersError && (
+                            <For
+                              each={
+                                orderBy(
+                                  providersData.providers.items,
+                                  ['providerId'],
+                                  ['asc']
+                                )
+                              }
+                            >
+                              {
+                                ({ providerId, shortName }) => (
+                                  <option key={shortName} value={providerId}>
+                                    {providerId}
+                                  </option>
+                                )
+                              }
+                            </For>
+                          )
+                        }
+                      </FormSelect>
+                    )
+                  }
+                </div>
+              </DropdownMenu>
+            </Dropdown>
+          </InputGroup>
+        </FormGroup>
+        {
+          isCollectionSearch && (
+            <Button
+              className="ms-2"
+              variant="primary"
+              onClick={() => toggleAdvancedSearchModal(true)}
+              Icon={FaSlidersH}
+              iconTitle="Advanced search filters"
+              iconOnly
             >
-              <div style={{ width: '15rem ' }}>
-                <FormLabel className="d-block mb-1 small">
-                  Select a provider
-                </FormLabel>
-                {
-                  providersLoading && (
-                    <div className="d-flex align-items-center gap-2">
-                      <Spinner size="sm" />
-                      Loading available providers...
-                    </div>
-                  )
-                }
-                {
-                  !providersLoading && providersError && (
-                    <Alert
-                      className="d-flex align-items-center gap-2 mb-0"
-                      variant="danger"
-                    >
-                      <FaExclamationCircle title="An exclamation point in a circle" />
-                      There was an error loading available providers
-                    </Alert>
-                  )
-                }
-                {
-                  !providersLoading && !providersError && (
-                    <FormSelect
-                      name="provider"
-                      value={searchProvider}
-                      onChange={onSearchProviderChange}
-                    >
-                      <option value="">Search all providers</option>
-                      {
-                        !providersLoading && !providersError && (
-                          <For
-                            each={
-                              orderBy(
-                                providersData.providers.items,
-                                ['providerId'],
-                                ['asc']
-                              )
-                            }
-                          >
-                            {
-                              ({ providerId, shortName }) => (
-                                <option key={shortName} value={providerId}>
-                                  {providerId}
-                                </option>
-                              )
-                            }
-                          </For>
-                        )
-                      }
-                    </FormSelect>
-                  )
-                }
-              </div>
-            </DropdownMenu>
-          </Dropdown>
-        </InputGroup>
-      </FormGroup>
-    </Form>
+              Advanced search filters
+            </Button>
+          )
+        }
+      </Form>
+      {
+        isCollectionSearch && (
+          <div className="small text-secondary mt-1">
+            New: Filter button opens the Advanced Query modal
+          </div>
+        )
+      }
+      {
+        isCollectionSearch && (
+          <AdvancedSearchModal
+            show={showAdvancedSearchModal}
+            toggleModal={toggleAdvancedSearchModal}
+          />
+        )
+      }
+    </div>
   )
 }
 
