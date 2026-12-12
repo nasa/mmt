@@ -142,7 +142,7 @@ describe('when CMR rejects the query with a non-ok response', () => {
     }))
 
     await expect(
-      searchAdvancedConceptIds('temporal.start_date = "2020-01-01"', null, {
+      searchAdvancedConceptIds('temporal.start_date = "2020-01-01T00:00:00Z"', null, {
         pageNum: 1,
         pageSize: 25
       })

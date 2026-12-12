@@ -144,6 +144,35 @@ describe('parseAdvancedQuery', () => {
       )).toThrow(/Conflicting value for 'platform.short_name'/)
     })
 
+    test('still catches a conflicting value even when an incompatible-option leaf is interleaved between them', () => {
+      expect(() => parseAdvancedQuery(
+        'platform.short_name = "A" and platform.long_name ~= "X*" and platform.short_name = "B"'
+      )).toThrow(/Conflicting value for 'platform.short_name'/)
+    })
+
+    test('still merges into an earlier compatible candidate even when an incompatible-option leaf comes between them', () => {
+      expect(parseAdvancedQuery(
+        'platform.short_name = "A" and platform.long_name ~= "X*" and platform.category = "B"'
+      )).toEqual({
+        condition: {
+          and: [
+            {
+              platform: {
+                short_name: 'A',
+                category: 'B'
+              }
+            },
+            {
+              platform: {
+                long_name: 'X*',
+                pattern: true
+              }
+            }
+          ]
+        }
+      })
+    })
+
     test('merges across a parenthesized and group with an outer sibling, not just at the same level', () => {
       expect(parseAdvancedQuery(
         '(bounding_box.west = -45 and short_name = "X") and bounding_box.south = 15 and bounding_box.east = 0 and bounding_box.north = 25'
@@ -258,6 +287,26 @@ describe('parseAdvancedQuery', () => {
       })
     })
 
+    test('keeps a dotted option declared inside parentheses applying to an outer sibling, same as writing it flat', () => {
+      const expected = {
+        condition: {
+          platform: {
+            short_name: 'A*',
+            pattern: true,
+            long_name: 'Alpha'
+          }
+        }
+      }
+
+      expect(parseAdvancedQuery(
+        '(platform.short_name = "A*" and platform.pattern = true) and platform.long_name = "Alpha"'
+      )).toEqual(expected)
+
+      expect(parseAdvancedQuery(
+        'platform.short_name = "A*" and platform.pattern = true and platform.long_name = "Alpha"'
+      )).toEqual(expected)
+    })
+
     test('maps ~= directly on a nested field subfield, same as the dotted .pattern form', () => {
       expect(parseAdvancedQuery('platform.short_name ~= "A*"')).toEqual({
         condition: {
@@ -331,6 +380,20 @@ describe('parseAdvancedQuery', () => {
       })
     })
 
+    test('merges a bracket ignore_case=true into a sibling with no options, since true is the documented default', () => {
+      expect(parseAdvancedQuery(
+        'platform.short_name = "aqua" and platform.any = "Aqua" [ignore_case=true]'
+      )).toEqual({
+        condition: {
+          platform: {
+            short_name: 'aqua',
+            any: 'Aqua',
+            ignore_case: true
+          }
+        }
+      })
+    })
+
     test('keeps two conflicting patterns on the same subfield as separate and conditions instead of throwing', () => {
       expect(parseAdvancedQuery(
         'platform.short_name ~= "A*" and platform.short_name ~= "*a"'
@@ -373,6 +436,31 @@ describe('parseAdvancedQuery', () => {
         .toThrow(/doesn't support pattern\/ignore_case options/)
     })
 
+    test('rejects a nested field leaf left with only an option and no searchable subfield', () => {
+      expect(() => parseAdvancedQuery('platform.pattern = true'))
+        .toThrow(/'platform' needs a searchable subfield/)
+
+      expect(() => parseAdvancedQuery('platform.pattern = true and short_name = "X"'))
+        .toThrow(/'platform' needs a searchable subfield/)
+
+      expect(() => parseAdvancedQuery('not platform.ignore_case = true'))
+        .toThrow(/'platform' needs a searchable subfield/)
+
+      expect(() => parseAdvancedQuery('platform.short_name = "A" or platform.pattern = true'))
+        .toThrow(/'platform' needs a searchable subfield/)
+    })
+
+    test('allows a nested field leaf once a searchable subfield merges with the option', () => {
+      expect(parseAdvancedQuery('platform.short_name = "A" and platform.pattern = true')).toEqual({
+        condition: {
+          platform: {
+            short_name: 'A',
+            pattern: true
+          }
+        }
+      })
+    })
+
     test('allows pattern on concept_id but rejects ignore_case', () => {
       expect(parseAdvancedQuery('concept_id ~= "C123*"')).toEqual({
         condition: {
@@ -390,6 +478,22 @@ describe('parseAdvancedQuery', () => {
     test('throws when ~= and an explicit [pattern=false] disagree', () => {
       expect(() => parseAdvancedQuery('short_name ~= "A*" [pattern=false]'))
         .toThrow(/implies pattern:true/)
+    })
+
+    test('throws when the same bracket option is repeated with conflicting values', () => {
+      expect(() => parseAdvancedQuery('short_name = "ABC" [pattern=true, pattern=false]'))
+        .toThrow(/'pattern' is given conflicting values/)
+    })
+
+    test('allows the same bracket option repeated with the same value', () => {
+      expect(parseAdvancedQuery('short_name = "ABC" [pattern=true, pattern=true]')).toEqual({
+        condition: {
+          short_name: {
+            value: 'ABC',
+            pattern: true
+          }
+        }
+      })
     })
   })
 
@@ -434,6 +538,21 @@ describe('parseAdvancedQuery', () => {
 
     test('throws when a latitude is out of range', () => {
       expect(() => parseAdvancedQuery('bounding_box = [-45, 150, 0, 25]')).toThrow(/between -90 and 90/)
+    })
+
+    test('throws when south is greater than north, in either form', () => {
+      expect(() => parseAdvancedQuery('bounding_box = [-45, 25, 0, 15]'))
+        .toThrow(/south \(25\) less than or equal to north \(15\)/)
+
+      expect(() => parseAdvancedQuery(
+        'bounding_box.west = -45 and bounding_box.south = 25 and bounding_box.east = 0 and bounding_box.north = 15'
+      )).toThrow(/south \(25\) less than or equal to north \(15\)/)
+    })
+
+    test('allows west > east, since longitude (unlike latitude) wraps across the antimeridian', () => {
+      expect(parseAdvancedQuery('bounding_box = [170, 10, -170, 25]')).toEqual({
+        condition: { bounding_box: [170, 10, -170, 25] }
+      })
     })
 
     test('throws when a longitude subfield is out of range', () => {
@@ -518,6 +637,21 @@ describe('parseAdvancedQuery', () => {
       expect(() => parseAdvancedQuery('temporal.start_date = true')).toThrow(/expects a quoted string/)
     })
 
+    test('throws when a date subfield is a date-only string, since CMR requires a full timestamp', () => {
+      expect(() => parseAdvancedQuery('temporal.start_date = "2020-01-01"')).toThrow(/expects a full date-time/)
+      expect(() => parseAdvancedQuery('temporal.end_date = "2020-12-31"')).toThrow(/expects a full date-time/)
+    })
+
+    test('accepts a one-sided temporal query with an offset or fractional seconds', () => {
+      expect(parseAdvancedQuery('temporal.start_date = "2020-01-01T00:00:00+05:00"')).toEqual({
+        condition: { temporal: { start_date: '2020-01-01T00:00:00+05:00' } }
+      })
+
+      expect(parseAdvancedQuery('temporal.end_date = "2020-12-31T23:59:59.123Z"')).toEqual({
+        condition: { temporal: { end_date: '2020-12-31T23:59:59.123Z' } }
+      })
+    })
+
     test('throws when used without a subfield', () => {
       expect(() => parseAdvancedQuery('temporal = "2020-01-01"')).toThrow(/requires a subfield/)
     })
@@ -533,6 +667,18 @@ describe('parseAdvancedQuery', () => {
     test('throws when given pattern/ignore_case options', () => {
       expect(() => parseAdvancedQuery('temporal.start_date ~= "2020-01-01"'))
         .toThrow(/doesn't support pattern\/ignore_case options/)
+    })
+  })
+
+  describe('when given an updated_since condition', () => {
+    test('parses a full date-time', () => {
+      expect(parseAdvancedQuery('updated_since = "2020-01-01T00:00:00Z"')).toEqual({
+        condition: { updated_since: '2020-01-01T00:00:00Z' }
+      })
+    })
+
+    test('throws when given a date-only string, since CMR requires a full timestamp', () => {
+      expect(() => parseAdvancedQuery('updated_since = "2020-01-01"')).toThrow(/expects a full date-time/)
     })
   })
 

@@ -2,6 +2,7 @@ const FIELD_KIND = {
   SCALAR_BOTH: 'scalarBoth',
   SCALAR_PATTERN_ONLY: 'scalarPatternOnly',
   SCALAR_PLAIN: 'scalarPlain',
+  SCALAR_DATE_TIME: 'scalarDateTime',
   NESTED: 'nested',
   BOUNDING_BOX: 'boundingBox',
   TEMPORAL: 'temporal',
@@ -13,7 +14,7 @@ const FIELD_DEFINITIONS = {
   entry_id: FIELD_KIND.SCALAR_BOTH,
   provider: FIELD_KIND.SCALAR_BOTH,
   short_name: FIELD_KIND.SCALAR_BOTH,
-  updated_since: FIELD_KIND.SCALAR_PLAIN,
+  updated_since: FIELD_KIND.SCALAR_DATE_TIME,
   version: FIELD_KIND.SCALAR_BOTH,
   processing_level_id: FIELD_KIND.SCALAR_BOTH,
   concept_id: FIELD_KIND.SCALAR_PATTERN_ONLY,
@@ -53,8 +54,8 @@ const NESTED_SUBFIELDS = {
 const BOUNDING_BOX_ARRAY_ORDER = ['west', 'south', 'east', 'north']
 
 const TEMPORAL_SUBFIELD_TYPES = {
-  start_date: 'string',
-  end_date: 'string',
+  start_date: 'dateTime',
+  end_date: 'dateTime',
   recurring_start_day: 'number',
   recurring_end_day: 'number',
   exclude_boundary: 'boolean'
@@ -254,6 +255,24 @@ const validateBoundingBoxComponent = (name, value) => {
   }
 }
 
+// Throws if a bounding_box's south latitude exceeds its north -- unlike longitude, which
+// legitimately wraps across the antimeridian (west > east is a valid box), latitude never
+// wraps, so south > north can only describe an empty, inverted box.
+// Example: validateBoundingBoxLatitudeOrder(25, 15) throws "'bounding_box' needs south (25) less than or equal to north (15)."
+const validateBoundingBoxLatitudeOrder = (south, north) => {
+  if (south > north) {
+    throw new Error(`'bounding_box' needs south (${south}) less than or equal to north (${north}).`)
+  }
+}
+
+const DATE_TIME_REGEX = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})$/
+
+// True for a full date-time CMR's schema accepts (date + time + offset) for
+// start_date/end_date/updated_since -- a date-only string like '2020-01-01' passes the
+// grammar but CMR rejects it, so this catches that before the query ever reaches CMR.
+// Example: isValidDateTimeString('2020-01-01T00:00:00.123+05:00') => true; isValidDateTimeString('2020-01-01') => false
+const isValidDateTimeString = (value) => DATE_TIME_REGEX.test(value)
+
 // Reconciles '~=' and an explicit '[pattern=...]' into one value (or throws if they
 // disagree); undefined means neither was used, so callers can omit 'pattern' entirely.
 // Example: resolvePattern(true, { pattern: false }) throws "'~=' implies pattern:true, which conflicts with '[pattern=false]'."
@@ -309,6 +328,9 @@ const buildLeafCondition = ({
         validateBoundingBoxComponent(BOUNDING_BOX_ARRAY_ORDER[index], component)
       ))
 
+      const [, south,, north] = value
+      validateBoundingBoxLatitudeOrder(south, north)
+
       return { [topField]: value }
     }
 
@@ -349,8 +371,15 @@ const buildLeafCondition = ({
     }
 
     const expectedType = TEMPORAL_SUBFIELD_TYPES[subField]
-    if (valueType !== expectedType) {
-      throw new Error(`'${fieldPath}' expects a ${expectedType === 'string' ? 'quoted string' : expectedType}.`)
+    const isDateTime = expectedType === 'dateTime'
+    const expectedValueType = isDateTime ? 'string' : expectedType
+
+    if (valueType !== expectedValueType) {
+      throw new Error(`'${fieldPath}' expects a ${expectedValueType === 'string' ? 'quoted string' : expectedValueType}.`)
+    }
+
+    if (isDateTime && !isValidDateTimeString(value)) {
+      throw new Error(`'${fieldPath}' expects a full date-time like '2020-01-01T00:00:00Z', got '${value}'.`)
     }
 
     const isRecurringDay = subField === 'recurring_start_day' || subField === 'recurring_end_day'
@@ -430,6 +459,18 @@ const buildLeafCondition = ({
     return { [topField]: value }
   }
 
+  if (kind === FIELD_KIND.SCALAR_DATE_TIME) {
+    if (isPatternOperator || Object.keys(options).length > 0) {
+      throw new Error(`'${topField}' doesn't support pattern/ignore_case options.`)
+    }
+
+    if (!isValidDateTimeString(value)) {
+      throw new Error(`'${topField}' expects a full date-time like '2020-01-01T00:00:00Z', got '${value}'.`)
+    }
+
+    return { [topField]: value }
+  }
+
   if (kind === FIELD_KIND.SCALAR_PATTERN_ONLY) {
     if (options.ignore_case !== undefined) {
       throw new Error(`'${topField}' searches are always case sensitive — 'ignore_case' isn't supported.`)
@@ -476,9 +517,15 @@ const flattenAndNodes = (items) => items.flatMap((item) => {
 
 const OPTION_KEYS = ['pattern', 'ignore_case']
 
-// A nested leaf is a pure option leaf when every one of its subfield keys is itself
-// 'pattern'/'ignore_case' (e.g. from 'platform.pattern = true' on its own), as opposed to
-// one riding along with a value subfield via '~=' or a bracket option.
+// CMR's own defaults when an option is omitted (CollectionJSONQueryLanguage.json):
+// ignore_case defaults to true, pattern has no explicit default but is off unless set.
+const OPTION_DEFAULTS = {
+  pattern: false,
+  ignore_case: true
+}
+
+// A nested leaf is a pure option leaf when all its subfield keys are 'pattern'/'ignore_case'
+// (e.g. 'platform.pattern = true' alone), unlike one riding along via '~=' or a bracket option.
 // Example: isPureOptionLeaf({ pattern: true }) => true; isPureOptionLeaf({ short_name: 'A', pattern: true }) => false
 const isPureOptionLeaf = (props) => {
   const keys = Object.keys(props)
@@ -486,15 +533,20 @@ const isPureOptionLeaf = (props) => {
   return keys.length > 0 && keys.every((key) => BOOLEAN_SUBFIELDS.has(key))
 }
 
-// Merges sibling `and` leaves on the same nested field into one object, since a
-// pattern/ignore_case option on that object applies to all of its subfields -- so a
-// '~='/bracket option only merges with a sibling whose own options agree, and a
-// same-subfield pattern conflict stays separate rather than merging or throwing.
+// Tracks which pattern/ignore_case keys a pure option leaf declared group-wide, keyed by
+// object identity so a parenthesized AND group's merge result keeps that provenance when
+// it later merges with an outer group (parenthesizing must not change an AND's result).
+const declaredOptionsByProps = new WeakMap()
+
+const getDeclaredOptions = (props) => declaredOptionsByProps.get(props) || {}
+
+// Merges sibling `and` leaves on a nested field, gated on matching options so one leaf's
+// option doesn't spread to a sibling that didn't ask for it. A field keeps every candidate
+// object (not just the latest), so an interleaved leaf can't hide a real conflict.
 // Example: mergeAndSiblings([{ platform: { short_name: 'A' } }, { platform: { long_name: 'Alpha' } }]) => [{ platform: { short_name: 'A', long_name: 'Alpha' } }]
 const mergeAndSiblings = (items) => {
   const merged = []
-  const indexByField = new Map()
-  const declaredOptionsByField = new Map()
+  const candidatesByField = new Map()
 
   flattenAndNodes(items).forEach((item) => {
     const [field] = Object.keys(item)
@@ -511,38 +563,56 @@ const mergeAndSiblings = (items) => {
 
     const newProps = item[field]
     const isPureOption = isPureOptionLeaf(newProps)
+    const candidates = candidatesByField.get(field)
 
-    if (!indexByField.has(field)) {
-      indexByField.set(field, merged.length)
-      declaredOptionsByField.set(field, isPureOption ? { ...newProps } : {})
+    if (!candidates) {
+      const declaredOptions = isPureOption ? { ...newProps } : getDeclaredOptions(newProps)
+
+      candidatesByField.set(field, [{
+        index: merged.length,
+        declaredOptions
+      }])
+
+      declaredOptionsByProps.set(newProps, declaredOptions)
       merged.push(item)
 
       return
     }
 
-    const existingProps = merged[indexByField.get(field)][field]
-    const declaredOptions = declaredOptionsByField.get(field)
-
+    // A pure option leaf (e.g. 'platform.pattern = true' alone) applies group-wide, so
+    // it always merges into the most recently touched candidate.
     if (isPureOption) {
+      const candidate = candidates[candidates.length - 1]
+      const existingProps = merged[candidate.index][field]
+
       Object.entries(newProps).forEach(([key, value]) => {
         if (key in existingProps && existingProps[key] !== value) {
           throw new Error(`Conflicting value for '${field}.${key}' in an 'and' expression — use 'or' instead if either value should match.`)
         }
 
         existingProps[key] = value
-        declaredOptions[key] = value
+        candidate.declaredOptions[key] = value
       })
 
       return
     }
 
-    const optionsCompatible = OPTION_KEYS.every((key) => {
-      const incoming = key in newProps ? newProps[key] : declaredOptions[key]
+    const mergedIntoCandidate = candidates.some((candidate) => {
+      const existingProps = merged[candidate.index][field]
+      const { declaredOptions } = candidate
 
-      return incoming === existingProps[key]
-    })
+      const optionsCompatible = OPTION_KEYS.every((key) => {
+        const incoming = key in newProps ? newProps[key] : declaredOptions[key]
+        const existing = existingProps[key]
 
-    if (optionsCompatible) {
+        const effectiveIncoming = incoming === undefined ? OPTION_DEFAULTS[key] : incoming
+        const effectiveExisting = existing === undefined ? OPTION_DEFAULTS[key] : existing
+
+        return effectiveIncoming === effectiveExisting
+      })
+
+      if (!optionsCompatible) return false
+
       const conflictingKey = Object.keys(newProps).find((key) => (
         key in existingProps && existingProps[key] !== newProps[key]
       ))
@@ -550,16 +620,26 @@ const mergeAndSiblings = (items) => {
       if (!conflictingKey) {
         Object.assign(existingProps, newProps)
 
-        return
+        return true
       }
 
       if (existingProps.pattern !== true) {
         throw new Error(`Conflicting value for '${field}.${conflictingKey}' in an 'and' expression — use 'or' instead if either value should match.`)
       }
-    }
 
-    indexByField.set(field, merged.length)
-    declaredOptionsByField.set(field, {})
+      return false
+    })
+
+    if (mergedIntoCandidate) return
+
+    const declaredOptions = getDeclaredOptions(newProps)
+
+    candidates.push({
+      index: merged.length,
+      declaredOptions
+    })
+
+    declaredOptionsByProps.set(newProps, declaredOptions)
     merged.push(item)
   })
 
@@ -584,6 +664,32 @@ const validateBoundingBoxCompleteness = (node) => {
     if (missing.length > 0) {
       throw new Error(`'bounding_box' needs all of north, south, east, and west together (missing: ${missing.join(', ')}).`)
     }
+
+    const { south, north } = node.bounding_box
+    validateBoundingBoxLatitudeOrder(south, north)
+  }
+}
+
+// Walks the final (post-merge) condition tree and throws on a nested field leaf left
+// with nothing but pattern/ignore_case -- those don't specify what to match on their own.
+// Example: validateNestedLeafHasSubfield({ platform: { pattern: true } }) throws "'platform' needs a searchable subfield..."
+const validateNestedLeafHasSubfield = (node) => {
+  const keys = Object.keys(node)
+  const [key] = keys
+
+  if (keys.length !== 1) return
+
+  if ((key === 'and' || key === 'or') && Array.isArray(node[key])) {
+    node[key].forEach(validateNestedLeafHasSubfield)
+  } else if (key === 'not') {
+    validateNestedLeafHasSubfield(node.not)
+  } else if (
+    NESTED_SUBFIELDS[key]
+    && typeof node[key] === 'object'
+    && !Array.isArray(node[key])
+    && isPureOptionLeaf(node[key])
+  ) {
+    throw new Error(`'${key}' needs a searchable subfield (e.g. '${key}.short_name') alongside its pattern/ignore_case option -- an option alone doesn't specify what to match.`)
   }
 }
 
@@ -726,6 +832,11 @@ const parseAdvancedQuery = (input) => {
 
       consume('EQ')
       const optionValue = consume('BOOLEAN')
+
+      if (optionField.value in options && options[optionField.value] !== optionValue.value) {
+        throw new Error(`'${optionField.value}' is given conflicting values '${options[optionField.value]}' and '${optionValue.value}' in the same option list.`)
+      }
+
       options[optionField.value] = optionValue.value
 
       if (peekType() === 'COMMA') {
@@ -811,6 +922,7 @@ const parseAdvancedQuery = (input) => {
   }
 
   validateBoundingBoxCompleteness(condition)
+  validateNestedLeafHasSubfield(condition)
 
   return { condition }
 }
