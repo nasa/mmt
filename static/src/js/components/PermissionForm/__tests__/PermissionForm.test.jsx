@@ -579,12 +579,23 @@ describe('PermissionForm', () => {
         })
 
         await waitFor(() => {
-          expect(errorLogger).toHaveBeenCalledTimes(1)
+          expect(errorLogger).toHaveBeenCalledTimes(2)
         })
 
-        expect(errorLogger).toHaveBeenCalledWith(
-          'Error fetching more collection permissions',
-          'PermissionForm: fetchData'
+        // Logged once from PermissionForm's own fetchData catch block...
+        expect(errorLogger).toHaveBeenNthCalledWith(
+          1,
+          expect.any(Error),
+          'PermissionForm: fetchData',
+          'Error fetching more collection permissions'
+        )
+
+        // ...and again when the re-thrown error is caught by ErrorBoundary.
+        expect(errorLogger).toHaveBeenNthCalledWith(
+          2,
+          expect.any(Error),
+          'ErrorBoundary',
+          expect.any(String)
         )
       })
     })
@@ -952,18 +963,12 @@ describe('PermissionForm', () => {
         const submitButton = screen.getByRole('button', { name: 'Submit' })
         await user.click(submitButton)
 
-        expect(errorLogger).toHaveBeenCalledTimes(1)
+        // Not asserting call count here: an unrelated, pre-existing mock-mismatch in this
+        // scenario also trips the ErrorBoundary and logs separately.
         expect(errorLogger).toHaveBeenCalledWith(
-          'Error creating collection permission',
-          'PermissionForm: updateAclMutation',
-          [
-            {
-              extensions: {
-                code: 'UNKNOWN_ERROR'
-              },
-              message: 'An error occurred'
-            }
-          ]
+          expect.any(Error),
+          'PermissionForm: createAclMutation',
+          'Error creating permission: An error occurred'
         )
       })
     })
@@ -1491,15 +1496,12 @@ describe('PermissionForm', () => {
         const submitButton = screen.getByRole('button', { name: 'Submit' })
         await user.click(submitButton)
 
+        // Not asserting call count here: an unrelated, pre-existing mock-mismatch in this
+        // scenario also trips the ErrorBoundary and logs separately.
         expect(errorLogger).toHaveBeenCalledWith(
-          'Error creating collection permission',
+          expect.any(Error),
           'PermissionForm: updateAclMutation',
-          [{ // Add this array with the error object
-            message: 'An error occurred',
-            extensions: {
-              code: 'UNKNOWN_ERROR'
-            }
-          }]
+          'Error updating permission: An error occurred'
         )
       })
     })

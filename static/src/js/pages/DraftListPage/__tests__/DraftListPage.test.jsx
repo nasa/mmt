@@ -246,7 +246,7 @@ describe('DraftListPage', () => {
       })
 
       // Check if errorLogger was called
-      expect(errorLogger).toHaveBeenCalledWith(mockError, 'MetadataForm: ingestDraftMutation')
+      expect(errorLogger).toHaveBeenCalledWith(mockError, 'DraftListPage: ingestDraftMutation', 'Error uploading draft')
     })
   })
 })
