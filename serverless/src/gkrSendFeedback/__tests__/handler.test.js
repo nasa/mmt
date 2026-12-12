@@ -8,6 +8,7 @@ describe('gkrSendFeedback', () => {
 
     global.fetch = vi.fn(() => Promise.resolve({
       headers: defaultResponseHeaders,
+      ok: true,
       json: () => Promise.resolve(gkrSendFeedbackResponse)
     }))
 
@@ -46,7 +47,7 @@ describe('gkrSendFeedback', () => {
   })
 
   test('responds correctly on error', async () => {
-    global.fetch = vi.fn(() => Promise.reject(new Error('GKR is down')))
+    global.fetch = vi.fn(() => Promise.reject(new Error('sensitive exception')))
 
     const consoleMock = vi.spyOn(console, 'error').mockImplementation(() => vi.fn())
 
@@ -72,11 +73,29 @@ describe('gkrSendFeedback', () => {
     } = response
     expect(statusCode).toEqual(500)
     expect(JSON.parse(await response.body)).toEqual({
-      error: 'Error: GKR is down'
+      error: 'Unable to send keyword feedback'
     })
 
     expect(consoleMock).toBeCalledTimes(1)
-    expect(consoleMock).toBeCalledWith('Error sending gkr feedback, request={"recommendations":{"fb391380-399f-47ac-9339-5e335346eeb4":true},"keywords":["EARTH SCIENCE > ATMOSPHERE > AEROSOLS > AEROSOL OPTICAL DEPTH/THICKNESS > ANGSTROM EXPONENT"]} error=Error: GKR is down')
+    expect(consoleMock).toBeCalledWith(`Error sending gkr feedback, request=${JSON.stringify(payload)} error=Error: sensitive exception`)
     expect(response.statusCode).toBe(500)
+  })
+
+  test('does not forward an upstream error response as a success', async () => {
+    global.fetch = vi.fn(() => Promise.resolve({
+      ok: false,
+      status: 503,
+      json: () => Promise.resolve({ error: 'sensitive upstream details' })
+    }))
+
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+
+    const response = await gkrSendFeedback({
+      body: '{}',
+      queryStringParameters: { uuid: 'request-id' }
+    })
+
+    expect(response.statusCode).toBe(502)
+    expect(JSON.parse(response.body)).toEqual({ error: 'Unable to send keyword feedback' })
   })
 })

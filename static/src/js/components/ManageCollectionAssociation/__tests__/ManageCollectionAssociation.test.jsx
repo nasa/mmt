@@ -223,7 +223,11 @@ describe('ManageCollectionAssociation', () => {
         await user.click(yesButton)
 
         await waitFor(() => {
-          expect(errorLogger).toHaveBeenCalledWith('Unable to disassociate collection record for Tool', 'Manage Collection Association: deleteAssociation Mutation')
+          expect(errorLogger).toHaveBeenCalledWith(
+            expect.any(Error),
+            'ManageCollectionAssociation: deleteAssociationMutation',
+            'Error disassociating collection record for T1200000-TEST'
+          )
         })
 
         expect(errorLogger).toHaveBeenCalledTimes(1)

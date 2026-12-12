@@ -247,13 +247,17 @@ const CollectionAssociationForm = () => {
           variant: 'success'
         })
       },
-      onError: () => {
+      onError: (associationError) => {
         setIsAssociatingCollections(false)
-        errorLogger('Unable to create association', 'Collection Association Form: createAssociationForm')
+
+        const userMessage = 'Error creating association'
+
         addNotification({
-          message: 'Error updating association',
+          message: userMessage,
           variant: 'danger'
         })
+
+        errorLogger(associationError, 'CollectionAssociationForm: createAssociationMutation', userMessage)
       }
     })
   }

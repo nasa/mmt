@@ -90,6 +90,7 @@ describe('stageConceptForProduction', () => {
       })
 
       expect(response.statusCode).toBe(403)
+      expect(JSON.parse(response.body)).toEqual({ code: 'PROVIDER_ACCESS_DENIED' })
     })
   })
 
@@ -101,6 +102,9 @@ describe('stageConceptForProduction', () => {
       })
 
       expect(response.statusCode).toBe(500)
+      expect(JSON.parse(response.body)).toEqual({
+        code: 'PROVIDER_ACCESS_CHECK_FAILED'
+      })
     })
   })
 
@@ -111,6 +115,7 @@ describe('stageConceptForProduction', () => {
       const response = await stageConceptForProduction(validEvent)
 
       expect(response.statusCode).toBe(500)
+      expect(JSON.parse(response.body)).toEqual({ code: 'STAGING_UNAVAILABLE' })
     })
 
     test('returns a status code 500 when STAGING_TARGET_MMT_HOST is missing', async () => {
@@ -142,19 +147,33 @@ describe('stageConceptForProduction', () => {
 
       expect(response.statusCode).toBe(502)
       expect(JSON.parse(response.body)).toEqual({
-        error: 'Staging target rejected the request with status 401'
+        code: 'STAGING_OUTCOME_UNKNOWN'
       })
     })
   })
 
   describe('when the forward call throws', () => {
     test('returns a status code 502', async () => {
-      global.fetch = vi.fn(() => Promise.reject(new Error('Network down')))
+      global.fetch = vi.fn(() => Promise.reject(new Error('sensitive upstream exception')))
 
       const response = await stageConceptForProduction(validEvent)
 
       expect(response.statusCode).toBe(502)
-      expect(JSON.parse(response.body)).toEqual({ error: 'Error: Network down' })
+      expect(JSON.parse(response.body)).toEqual({ code: 'STAGING_OUTCOME_UNKNOWN' })
+      expect(console.error).toHaveBeenCalledWith(
+        'Error staging concept for production: Error: sensitive upstream exception'
+      )
     })
+  })
+
+  test('does not report success when the staging target returns no record ID', async () => {
+    global.fetch = vi.fn(() => Promise.resolve(mockProductionResponse({
+      json: () => Promise.resolve({})
+    })))
+
+    const response = await stageConceptForProduction(validEvent)
+
+    expect(response.statusCode).toBe(502)
+    expect(JSON.parse(response.body)).toEqual({ code: 'STAGING_OUTCOME_UNKNOWN' })
   })
 })

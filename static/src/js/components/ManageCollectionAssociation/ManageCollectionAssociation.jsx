@@ -98,14 +98,17 @@ const ManageCollectionAssociation = () => {
         refetch()
       }, 250)
     },
-    onError: () => {
+    onError: (deleteError) => {
       setShowDeleteModal(false)
+
+      const userMessage = 'Error disassociating collection'
+
       addNotification({
-        message: 'Error disassociating collection',
+        message: userMessage,
         variant: 'danger'
       })
 
-      errorLogger(`Unable to disassociate collection record for ${derivedConceptType}`, 'Manage Collection Association: deleteAssociation Mutation')
+      errorLogger(deleteError, 'ManageCollectionAssociation: deleteAssociationMutation', `${userMessage} record for ${conceptId}`)
     }
   })
 

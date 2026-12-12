@@ -219,13 +219,15 @@ const GroupForm = ({ isAdminPage }) => {
 
           navigate(`${isAdminPage ? '/admin' : ''}/groups/${groupId}`)
         },
-        onError: () => {
+        onError: (createError) => {
+          const userMessage = 'Error creating group'
+
           addNotification({
-            message: 'Error creating group',
+            message: userMessage,
             variant: 'danger'
           })
 
-          errorLogger('Error creating group', 'GroupForm: createGroupMutation')
+          errorLogger(createError, 'GroupForm: createGroupMutation', userMessage)
         }
       })
     } else {
@@ -247,13 +249,15 @@ const GroupForm = ({ isAdminPage }) => {
 
           navigate(`${isAdminPage ? '/admin' : ''}/groups/${id}`)
         },
-        onError: () => {
+        onError: (updateError) => {
+          const userMessage = 'Error updating group'
+
           addNotification({
-            message: 'Error creating Group',
+            message: userMessage,
             variant: 'danger'
           })
 
-          errorLogger('Error updating group', 'GroupForm: updateGroupMutation')
+          errorLogger(updateError, 'GroupForm: updateGroupMutation', userMessage)
         }
       })
     }

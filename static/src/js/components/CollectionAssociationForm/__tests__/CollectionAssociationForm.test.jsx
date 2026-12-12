@@ -431,7 +431,11 @@ describe('CollectionAssociationForm component', () => {
       await user.click(createSelectedAssociationButton)
 
       expect(errorLogger).toHaveBeenCalledTimes(1)
-      expect(errorLogger).toHaveBeenCalledWith('Unable to create association', 'Collection Association Form: createAssociationForm')
+      expect(errorLogger).toHaveBeenCalledWith(
+        expect.any(Error),
+        'CollectionAssociationForm: createAssociationMutation',
+        'Error creating association'
+      )
     })
   })
 

@@ -160,7 +160,7 @@ describe('edlRefreshToken', () => {
       fetchMock.mockResolvedValue({
         ok: false,
         status: 500,
-        text: async () => 'Internal Error'
+        text: async () => 'sensitive upstream response'
       })
 
       const event = {
@@ -169,12 +169,18 @@ describe('edlRefreshToken', () => {
         }
       }
 
+      const consoleMock = vi.spyOn(console, 'error').mockImplementation(() => {})
       const response = await edlRefreshToken(event)
 
       expect(response.statusCode).toBe(400)
-      expect(JSON.parse(response.body)).toMatchObject({
+      expect(JSON.parse(response.body)).toEqual({
         error: 'Failed to refresh token'
       })
+
+      expect(consoleMock).toHaveBeenCalledWith(
+        'Token refresh error:',
+        'HTTP error! status: 500, body: sensitive upstream response'
+      )
 
       expect(response.headers['Access-Control-Allow-Origin']).toBe('https://mmt.example.com')
       expect(response.headers['Access-Control-Allow-Headers']).toBe('*')
@@ -201,9 +207,8 @@ describe('edlRefreshToken', () => {
       const response = await edlRefreshToken(event)
 
       expect(response.statusCode).toBe(400)
-      expect(JSON.parse(response.body)).toMatchObject({
-        error: 'Failed to refresh token',
-        details: 'EDL client credentials are not properly configured'
+      expect(JSON.parse(response.body)).toEqual({
+        error: 'Failed to refresh token'
       })
 
       expect(fetchMock).not.toHaveBeenCalled()
