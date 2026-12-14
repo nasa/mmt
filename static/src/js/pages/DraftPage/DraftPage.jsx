@@ -133,7 +133,7 @@ const DraftPageHeader = () => {
         variant: 'danger'
       })
 
-      errorLogger(message, 'PublishMutation: publishMutation')
+      errorLogger(publishErrors, 'DraftPage: publishMutation', message)
     }
   }, [publishErrors])
 

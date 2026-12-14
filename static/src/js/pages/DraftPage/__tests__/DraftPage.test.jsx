@@ -472,7 +472,11 @@ describe('DraftPage', () => {
         expect(navigateSpy).toHaveBeenCalledTimes(0)
 
         expect(errorLogger).toHaveBeenCalledTimes(1)
-        expect(errorLogger).toHaveBeenCalledWith('An error occurred', 'PublishMutation: publishMutation')
+        expect(errorLogger).toHaveBeenCalledWith(
+          expect.any(Error),
+          'DraftPage: publishMutation',
+          'An error occurred'
+        )
       })
 
       test('calls the publish mutation and navigates to the concept page', async () => {

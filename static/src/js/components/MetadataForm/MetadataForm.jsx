@@ -334,7 +334,7 @@ const MetadataForm = () => {
         })
       ))
 
-      errorLogger(message, 'PublishMutation: publishMutation')
+      errorLogger(publishDraftError, 'MetadataForm: publishMutation', message)
     }
   }, [publishDraft, publishDraftError])
 
