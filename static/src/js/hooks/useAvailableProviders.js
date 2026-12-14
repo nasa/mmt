@@ -36,7 +36,7 @@ const useAvailableProviders = () => {
       ))
     },
     onError: (error) => {
-      errorLogger('Failed fetching available providers', error)
+      errorLogger(error, 'useAvailableProviders: getAvailableProviders')
     }
   })
 

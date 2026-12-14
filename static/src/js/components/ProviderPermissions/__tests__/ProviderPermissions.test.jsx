@@ -390,7 +390,11 @@ describe('ProviderPermissions', () => {
         })
 
         expect(errorLogger).toHaveBeenCalledTimes(1)
-        expect(errorLogger).toHaveBeenCalledWith('Failed to create provider permissions.', new ApolloError({ errorMessage: 'An error occurred updating an Acl.' }))
+        expect(errorLogger).toHaveBeenCalledWith(
+          new ApolloError({ errorMessage: 'An error occurred updating an Acl.' }),
+          'ProviderPermissions: createAclMutation',
+          'Failed to create provider permissions.'
+        )
       })
     })
   })

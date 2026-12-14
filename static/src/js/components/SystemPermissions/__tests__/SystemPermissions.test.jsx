@@ -349,7 +349,11 @@ describe('SystemPermissions', () => {
         })
 
         expect(errorLogger).toHaveBeenCalledTimes(1)
-        expect(errorLogger).toHaveBeenCalledWith('Failed to create system permissions.', new ApolloError({ errorMessage: 'An error occurred updating an Acl.' }))
+        expect(errorLogger).toHaveBeenCalledWith(
+          new ApolloError({ errorMessage: 'An error occurred updating an Acl.' }),
+          'SystemPermissions: createAclMutation',
+          'Failed to create system permissions.'
+        )
       })
     })
   })
