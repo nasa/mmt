@@ -141,7 +141,7 @@ const AdvancedSearchModal = ({ show, toggleModal }) => {
             <FormText muted className="d-block">
               {'Combine fields with and, or, not. '}
               <a
-                href="https://wiki.earthdata.nasa.gov/spaces/CMR/pages/81072344/Metadata+Management+Tool+MMT+User+s+Guide#MetadataManagementTool(MMT)User'sGuide-FindandViewCollections"
+                href="https://wiki.earthdata.nasa.gov/spaces/CMR/pages/81072344/Metadata+Management+Tool+MMT+User+s+Guide#MetadataManagementTool(MMT)User'sGuide-AdvancedCollectionQuerySyntax"
                 target="_blank"
                 rel="noreferrer"
               >
@@ -149,7 +149,7 @@ const AdvancedSearchModal = ({ show, toggleModal }) => {
               </a>
               {' · '}
               <Button
-                className="p-0 align-baseline"
+                className="advanced-search-modal__examples-toggle p-0 align-baseline"
                 naked
                 variant="link"
                 onClick={() => setShowExamples(!showExamples)}

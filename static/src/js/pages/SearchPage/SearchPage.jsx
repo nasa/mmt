@@ -15,6 +15,7 @@ import {
   omitBy,
   orderBy
 } from 'lodash-es'
+import PropTypes from 'prop-types'
 
 import {
   FaSearch,
@@ -32,7 +33,9 @@ import FormGroup from 'react-bootstrap/FormGroup'
 import FormLabel from 'react-bootstrap/FormLabel'
 import FormSelect from 'react-bootstrap/FormSelect'
 import InputGroup from 'react-bootstrap/InputGroup'
+import OverlayTrigger from 'react-bootstrap/OverlayTrigger'
 import Spinner from 'react-bootstrap/Spinner'
+import Tooltip from 'react-bootstrap/Tooltip'
 
 import { useQuery } from '@apollo/client'
 import { GET_PROVIDERS } from '@/js/operations/queries/getProviders'
@@ -47,22 +50,19 @@ import Page from '../../components/Page/Page'
 import PageHeader from '../../components/PageHeader/PageHeader'
 import SearchList from '../SearchList/SearchList'
 
-const SearchBar = () => {
+const SearchBar = ({ showAdvancedSearchModal, toggleAdvancedSearchModal }) => {
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
   const { type: searchTypeFromPath } = useParams()
   const [searchProvider, setSearchProvider] = useState()
   // Set the input with the value from the keyword search param if one exists
   const [searchKeyword, setSearchKeyword] = useState(searchParams.get('keyword') || '')
-  const [showAdvancedSearchModal, setShowAdvancedSearchModal] = useState(false)
 
   const isCollectionSearch = searchTypeFromPath === 'collections'
 
   const placeholderText = searchTypeFromPath.toLowerCase() === 'citations'
     ? 'Search by science keyword'
     : 'Enter a search term'
-
-  const toggleAdvancedSearchModal = (nextState) => setShowAdvancedSearchModal(nextState)
 
   const keywordParam = searchParams.get('keyword') || ''
   const providerParam = searchParams.get('provider') || undefined
@@ -218,26 +218,33 @@ const SearchBar = () => {
         </FormGroup>
         {
           isCollectionSearch && (
-            <Button
-              className="ms-2"
-              variant="primary"
-              onClick={() => toggleAdvancedSearchModal(true)}
-              Icon={FaSlidersH}
-              iconTitle="Advanced search filters"
-              iconOnly
+            <OverlayTrigger
+              overlay={
+                // eslint-disable-next-line react/no-unstable-nested-components
+                (overlayProps) => (
+                  <Tooltip id="advanced-search-filters-tooltip" {...overlayProps}>
+                    Build an advanced query to filter collections
+                  </Tooltip>
+                )
+              }
+              placement="top"
+              trigger={['hover']}
             >
-              Advanced search filters
-            </Button>
+              <span className="d-inline-block ms-2">
+                <Button
+                  variant="primary"
+                  onClick={() => toggleAdvancedSearchModal(true)}
+                  Icon={FaSlidersH}
+                  iconTitle="Advanced search filters"
+                  iconOnly
+                >
+                  Advanced search filters
+                </Button>
+              </span>
+            </OverlayTrigger>
           )
         }
       </Form>
-      {
-        isCollectionSearch && (
-          <div className="small text-secondary mt-1">
-            New: Filter button opens the Advanced Query modal
-          </div>
-        )
-      }
       {
         isCollectionSearch && (
           <AdvancedSearchModal
@@ -250,6 +257,11 @@ const SearchBar = () => {
   )
 }
 
+SearchBar.propTypes = {
+  showAdvancedSearchModal: PropTypes.bool.isRequired,
+  toggleAdvancedSearchModal: PropTypes.func.isRequired
+}
+
 /**
  * Renders a SearchPageHeader component
  *
@@ -260,14 +272,21 @@ const SearchBar = () => {
  * )
  */
 
-const SearchPageHeader = () => {
+const SearchPageHeader = ({ showAdvancedSearchModal, toggleAdvancedSearchModal }) => {
   const { type: conceptType } = useParams()
 
   return (
     <PageHeader
       title={`All ${capitalize(getHumanizedNameFromTypeParam(conceptType))}s`}
       pageType="secondary"
-      beforeActions={<SearchBar />}
+      beforeActions={
+        (
+          <SearchBar
+            showAdvancedSearchModal={showAdvancedSearchModal}
+            toggleAdvancedSearchModal={toggleAdvancedSearchModal}
+          />
+        )
+      }
       breadcrumbs={
         [
           {
@@ -280,8 +299,16 @@ const SearchPageHeader = () => {
   )
 }
 
+SearchPageHeader.propTypes = {
+  showAdvancedSearchModal: PropTypes.bool.isRequired,
+  toggleAdvancedSearchModal: PropTypes.func.isRequired
+}
+
 /**
  * Renders a `SearchPage` component
+ *
+ * Owns the Advanced Search modal's open state so both the header's filter button and the
+ * results list's "Edit" control (on an already-active advanced query) can open the same modal.
  *
  * @component
  * @example <caption>Renders a `SearchPage` component</caption>
@@ -289,14 +316,30 @@ const SearchPageHeader = () => {
  *   <SearchPage />
  * )
  */
-const SearchPage = () => (
-  <Page pageType="secondary" header={<SearchPageHeader />}>
-    <ErrorBoundary>
-      <Suspense fallback={<LoadingTable />}>
-        <SearchList />
-      </Suspense>
-    </ErrorBoundary>
-  </Page>
-)
+const SearchPage = () => {
+  const [showAdvancedSearchModal, setShowAdvancedSearchModal] = useState(false)
+
+  const toggleAdvancedSearchModal = (nextState) => setShowAdvancedSearchModal(nextState)
+
+  return (
+    <Page
+      pageType="secondary"
+      header={
+        (
+          <SearchPageHeader
+            showAdvancedSearchModal={showAdvancedSearchModal}
+            toggleAdvancedSearchModal={toggleAdvancedSearchModal}
+          />
+        )
+      }
+    >
+      <ErrorBoundary>
+        <Suspense fallback={<LoadingTable />}>
+          <SearchList toggleAdvancedSearchModal={toggleAdvancedSearchModal} />
+        </Suspense>
+      </ErrorBoundary>
+    </Page>
+  )
+}
 
 export default SearchPage

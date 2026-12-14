@@ -26,7 +26,7 @@ import StandardSearchResultsList from './StandardSearchResultsList'
  *   <SearchList />
  * )
  */
-const SearchList = ({ limit }) => {
+const SearchList = ({ limit, toggleAdvancedSearchModal }) => {
   const { type: conceptType } = useParams()
   const [searchParams] = useSearchParams()
 
@@ -41,7 +41,11 @@ const SearchList = ({ limit }) => {
 
   if (advancedQueryParam && formattedType === conceptTypes.Collections) {
     return (
-      <AdvancedSearchResultsList advancedQuery={advancedQueryParam} limit={limit} />
+      <AdvancedSearchResultsList
+        advancedQuery={advancedQueryParam}
+        limit={limit}
+        onEditQuery={() => toggleAdvancedSearchModal(true)}
+      />
     )
   }
 
@@ -51,11 +55,13 @@ const SearchList = ({ limit }) => {
 }
 
 SearchList.defaultProps = {
-  limit: 25
+  limit: 25,
+  toggleAdvancedSearchModal: () => {}
 }
 
 SearchList.propTypes = {
-  limit: PropTypes.number
+  limit: PropTypes.number,
+  toggleAdvancedSearchModal: PropTypes.func
 }
 
 export default SearchList

@@ -3,3 +3,9 @@
     opacity: 0.5;
   }
 }
+
+.advanced-search-modal__examples-toggle {
+  // Bootstrap's .btn rule sets its own explicit font-size, which otherwise wins the cascade
+  // over this (equal specificity, later source order) and over utility classes like .small.
+  font-size: inherit !important;
+}

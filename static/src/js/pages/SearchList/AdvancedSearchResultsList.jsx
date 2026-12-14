@@ -13,6 +13,7 @@ import React, {
   useState
 } from 'react'
 import { useSearchParams } from 'react-router'
+import { FaPen } from 'react-icons/fa'
 
 import { useQuery } from '@apollo/client'
 
@@ -42,6 +43,8 @@ import getTagCount from '../../utils/getTagCount'
 import searchAdvancedConceptIds from '../../utils/searchAdvancedConceptIds'
 import toCmrSortKey from '../../utils/toCmrSortKey'
 
+import './AdvancedSearchResultsList.scss'
+
 /**
  * Renders an `AdvancedSearchResultsList` component
  *
@@ -59,7 +62,7 @@ import toCmrSortKey from '../../utils/toCmrSortKey'
  *   <AdvancedSearchResultsList advancedQuery='short_name = "ABC"' limit={25} />
  * )
  */
-const AdvancedSearchResultsList = ({ advancedQuery, limit }) => {
+const AdvancedSearchResultsList = ({ advancedQuery, limit, onEditQuery }) => {
   const { bulkUpdateEnabled } = getApplicationConfig()
   const { tokenValue } = useAuthContext()
 
@@ -286,23 +289,37 @@ const AdvancedSearchResultsList = ({ advancedQuery, limit }) => {
     : (collectionsError && 'There was a problem loading these collections. Please try again.')
 
   // Rendered above the loading/error/results states alike -- the modal can't clear an
-  // active query itself (an empty query is rejected as invalid), so this is the only
-  // escape hatch back to a standard search, even while loading or errored.
+  // active query itself (an empty query is rejected as invalid), so Edit/Clear here are
+  // the only way back into the modal or back to a standard search, even while loading or errored.
   const filterBar = (
     <Row className="mb-3">
-      <Col className="d-flex align-items-center gap-2">
-        <span className="text-secondary">
-          {'Advanced filter: '}
-          <span className="font-monospace">{advancedQuery}</span>
-        </span>
-        <Button
-          className="p-0"
-          naked
-          onClick={clearAdvancedQuery}
-          variant="link"
-        >
-          Clear
-        </Button>
+      <Col>
+        <div className="advanced-search-filter-bar bg-light-dark d-inline-flex align-items-start gap-3 border rounded px-3 py-2">
+          <span className="advanced-search-filter-bar__label text-secondary small fw-bold text-nowrap pt-1">
+            Advanced search
+          </span>
+          <span className="advanced-search-filter-bar__query bg-light-dark border rounded font-monospace small px-2 py-1">
+            {advancedQuery}
+          </span>
+          <Button
+            className="flex-shrink-0"
+            Icon={FaPen}
+            iconTitle="Edit query"
+            onClick={onEditQuery}
+            size="sm"
+            variant="primary"
+          >
+            Edit
+          </Button>
+          <Button
+            className="flex-shrink-0"
+            onClick={clearAdvancedQuery}
+            size="sm"
+            variant="primary"
+          >
+            Clear
+          </Button>
+        </div>
       </Col>
     </Row>
   )
@@ -559,12 +576,14 @@ const AdvancedSearchResultsList = ({ advancedQuery, limit }) => {
 }
 
 AdvancedSearchResultsList.defaultProps = {
-  limit: 25
+  limit: 25,
+  onEditQuery: () => {}
 }
 
 AdvancedSearchResultsList.propTypes = {
   advancedQuery: PropTypes.string.isRequired,
-  limit: PropTypes.number
+  limit: PropTypes.number,
+  onEditQuery: PropTypes.func
 }
 
 export default AdvancedSearchResultsList

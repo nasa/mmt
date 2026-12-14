@@ -129,13 +129,14 @@ beforeEach(() => {
 })
 
 describe('while the concept IDs are being fetched from CMR', () => {
-  test('renders the loading table alongside the filter and Clear control', () => {
+  test('renders the loading table alongside the filter, Edit, and Clear controls', () => {
     searchAdvancedConceptIds.mockReturnValue(new Promise(() => {}))
 
     setup()
 
     expect(screen.queryByRole('columnheader')).not.toBeInTheDocument()
     expect(screen.getByText('short_name = "ABC"')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Edit/ })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Clear' })).toBeInTheDocument()
   })
 })
@@ -241,6 +242,49 @@ describe('when CMR returns no matches', () => {
     setup({ overrideMocks: [] })
 
     expect(await screen.findByText('No results')).toBeInTheDocument()
+  })
+})
+
+describe('when clicking the Edit button', () => {
+  test('calls onEditQuery so the parent can reopen the Advanced Search modal', async () => {
+    searchAdvancedConceptIds.mockResolvedValue({
+      count: 1,
+      conceptIds: ['C1-TESTPROV']
+    })
+
+    const onEditQuery = vi.fn()
+    const user = userEvent.setup()
+
+    render(
+      <AuthContext.Provider value={{ tokenValue: 'test-token-value' }}>
+        <MemoryRouter initialEntries={['/collections?advancedQuery=short_name%20%3D%20%22ABC%22']}>
+          <MockedProvider mocks={defaultMocks}>
+            <CollectionSelectionContextProvider>
+              <Routes>
+                <Route
+                  path="/:type"
+                  element={
+                    (
+                      <AdvancedSearchResultsList
+                        advancedQuery='short_name = "ABC"'
+                        limit={25}
+                        onEditQuery={onEditQuery}
+                      />
+                    )
+                  }
+                />
+              </Routes>
+            </CollectionSelectionContextProvider>
+          </MockedProvider>
+        </MemoryRouter>
+      </AuthContext.Provider>
+    )
+
+    await screen.findByText('ShortName1')
+
+    await user.click(screen.getByRole('button', { name: /Edit/ }))
+
+    expect(onEditQuery).toHaveBeenCalledTimes(1)
   })
 })
 

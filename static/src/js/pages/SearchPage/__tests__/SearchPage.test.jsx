@@ -14,6 +14,7 @@ import {
 } from 'react-router'
 
 import AppContext from '@/js/context/AppContext'
+import AuthContext from '@/js/context/AuthContext'
 import CollectionSelectionContextProvider from '@/js/providers/CollectionSelectionContextProvider/CollectionSelectionContextProvider'
 import NotificationsContextProvider from '@/js/providers/NotificationsContextProvider/NotificationsContextProvider'
 import userEvent from '@testing-library/user-event'
@@ -27,11 +28,14 @@ import {
 import { providerResults } from './__mocks__/providerResults'
 
 import SearchPage from '../SearchPage'
+import searchAdvancedConceptIds from '../../../utils/searchAdvancedConceptIds'
 
 vi.mock('react-router', async () => ({
   ...await vi.importActual('react-router'),
   useNavigate: vi.fn()
 }))
+
+vi.mock('../../../utils/searchAdvancedConceptIds')
 
 const setup = ({
   overrideContext = {},
@@ -141,9 +145,22 @@ describe('SearchPage component', () => {
       })
     })
 
-    test('renders the advanced search filter button and its helper text', async () => {
+    test('renders the advanced search filter button', async () => {
       expect(await screen.findByRole('button', { name: /Advanced search filters/i })).toBeInTheDocument()
-      expect(screen.getByText('New: Filter button opens the Advanced Query modal')).toBeInTheDocument()
+    })
+
+    describe('when hovering over the advanced search filter button', () => {
+      test('shows a tooltip explaining what it does', async () => {
+        const user = userEvent.setup()
+
+        const filterButton = await screen.findByRole('button', { name: /Advanced search filters/i })
+
+        await user.hover(filterButton)
+
+        expect(await screen.findByRole('tooltip')).toHaveTextContent(
+          'Build an advanced query to filter collections'
+        )
+      })
     })
 
     describe('when the advanced search filter button is clicked', () => {
@@ -233,6 +250,48 @@ describe('SearchPage component', () => {
 
       await user.click(screen.getByRole('button', { name: 'Search Options' }))
       expect(screen.getByRole('combobox')).toHaveValue('')
+    })
+  })
+
+  describe('when an advanced query is already active', () => {
+    test('clicking Edit on the results list filter bar reopens the Advanced Search modal with the query prefilled', async () => {
+      searchAdvancedConceptIds.mockResolvedValue({
+        count: 0,
+        conceptIds: []
+      })
+
+      const user = userEvent.setup()
+
+      render(
+        <AppContext.Provider value={
+          {
+            user: {},
+            login: vi.fn(),
+            logout: vi.fn(),
+            setProviderId: vi.fn()
+          }
+        }
+        >
+          <AuthContext.Provider value={{ tokenValue: 'test-token-value' }}>
+            <MemoryRouter initialEntries={['/collections?advancedQuery=short_name%20%3D%20%22XYZ%22']}>
+              <MockedProvider mocks={[providerResults]}>
+                <NotificationsContextProvider>
+                  <CollectionSelectionContextProvider>
+                    <Routes>
+                      <Route path="/:type" element={<SearchPage />} />
+                    </Routes>
+                  </CollectionSelectionContextProvider>
+                </NotificationsContextProvider>
+              </MockedProvider>
+            </MemoryRouter>
+          </AuthContext.Provider>
+        </AppContext.Provider>
+      )
+
+      await user.click(await screen.findByRole('button', { name: /Edit/ }))
+
+      expect(await screen.findByText('Advanced Search')).toBeInTheDocument()
+      expect(screen.getByRole('textbox', { name: 'Advanced search query' })).toHaveValue('short_name = "XYZ"')
     })
   })
 
@@ -368,7 +427,6 @@ describe('SearchPage component', () => {
       expect(await screen.findByText('All Tools')).toBeInTheDocument()
 
       expect(screen.queryByRole('button', { name: /Advanced search filters/i })).not.toBeInTheDocument()
-      expect(screen.queryByText('New: Filter button opens the Advanced Query modal')).not.toBeInTheDocument()
     })
   })
 
