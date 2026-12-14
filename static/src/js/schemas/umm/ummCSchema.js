@@ -890,7 +890,10 @@ const ummCSchema = {
               $ref: '#/definitions/AuthorityType'
             },
             PreviousVersion: {
-              $ref: '#/definitions/PreviousVersionType'
+              type: 'array',
+              items: {
+                $ref: '#/definitions/PreviousVersionType'
+              }
             }
           },
           required: [
@@ -947,10 +950,30 @@ const ummCSchema = {
           description: 'Describes the pubished date for the previous version.',
           format: 'date-time',
           type: 'string'
+        },
+        BeginningDateTime: {
+          description: 'Start date and time of the previous version availability.',
+          format: 'date-time',
+          type: 'string'
+        },
+        EndingDateTime: {
+          description: 'End date and time of the previous version availability.',
+          format: 'date-time',
+          type: 'string'
+        },
+        DeprecatedDateTime: {
+          description: 'Date and time the previous version was deprecated.',
+          format: 'date-time',
+          type: 'string'
+        },
+        CollectionProgress: {
+          description: 'Describes the production status of the data set. There are three choices: PLANNED refers to data sets to be collected in the future and are thus unavailable at the present time. For Example: The Hydro spacecraft has not been launched, but information on planned data sets may be available. IN WORK refers to data sets currently in production or data that is continuously being collected or updated. For Example: data from the AIRS instrument on Aqua is being collected continuously. COMPLETE refers to data sets in which no updates or further data collection will be made. For Example: Nimbus-7 SMMR data collection has been completed.',
+          $ref: '#/definitions/CollectionProgressEnum'
         }
       },
       required: [
-        'DOI'
+        'DOI',
+        'CollectionProgress'
       ]
     },
     DoiDoiType: {
@@ -3847,7 +3870,7 @@ const ummCSchema = {
           description: 'This element represents the URL where the schema lives. The schema can be downloaded.',
           type: 'string',
           enum: [
-            'https://cdn.earthdata.nasa.gov/umm/collection/v1.18.6'
+            'https://cdn.earthdata.nasa.gov/umm/collection/v1.18.7'
           ]
         },
         Name: {
@@ -3861,7 +3884,7 @@ const ummCSchema = {
           description: 'This element represents the version of the schema.',
           type: 'string',
           enum: [
-            '1.18.6'
+            '1.18.7'
           ]
         }
       },

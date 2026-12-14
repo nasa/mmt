@@ -201,66 +201,111 @@ const collectionInformationUiSchema = {
     },
     Authority: {},
     PreviousVersion: {
+      'ui:title': 'Previous Version',
       'ui:heading-level': 'h5',
-      'ui:field': 'layout',
-      'ui:layout_grid': {
-        'ui:row': [
-          {
-            'ui:group': 'Previous Version',
-            'ui:group-description': true,
-            'ui:col': {
-              md: 12,
-              children: [
-                {
-                  'ui:row': [
-                    {
-                      'ui:col': {
-                        md: 12,
-                        children: ['Version']
+      'ui:hide-header': true,
+      items: {
+        'ui:hide-header': true,
+        'ui:field': 'layout',
+        'ui:layout_grid': {
+          'ui:row': [
+            {
+              'ui:group': 'Previous Version',
+              'ui:group-description': true,
+              'ui:col': {
+                md: 12,
+                children: [
+                  {
+                    'ui:row': [
+                      {
+                        'ui:col': {
+                          md: 12,
+                          children: ['Version']
+                        }
                       }
-                    }
-                  ]
-                },
-                {
-                  'ui:row': [
-                    {
-                      'ui:col': {
-                        md: 12,
-                        children: ['Description']
+                    ]
+                  },
+                  {
+                    'ui:row': [
+                      {
+                        'ui:col': {
+                          md: 12,
+                          children: ['Description']
+                        }
                       }
-                    }
-                  ]
-                },
-                {
-                  'ui:row': [
-                    {
-                      'ui:col': {
-                        md: 12,
-                        children: ['DOI']
+                    ]
+                  },
+                  {
+                    'ui:row': [
+                      {
+                        'ui:col': {
+                          md: 12,
+                          children: ['DOI']
+                        }
                       }
-                    }
-                  ]
-                },
-                {
-                  'ui:row': [
-                    {
-                      'ui:col': {
-                        md: 12,
-                        children: ['Published']
+                    ]
+                  },
+                  {
+                    'ui:row': [
+                      {
+                        'ui:col': {
+                          md: 12,
+                          children: ['Published']
+                        }
                       }
-                    }
-                  ]
-                }
-              ]
+                    ]
+                  },
+                  {
+                    'ui:row': [
+                      {
+                        'ui:col': {
+                          md: 12,
+                          children: ['BeginningDateTime']
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    'ui:row': [
+                      {
+                        'ui:col': {
+                          md: 12,
+                          children: ['EndingDateTime']
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    'ui:row': [
+                      {
+                        'ui:col': {
+                          md: 12,
+                          children: ['DeprecatedDateTime']
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    'ui:row': [
+                      {
+                        'ui:col': {
+                          md: 12,
+                          children: ['CollectionProgress']
+                        }
+                      }
+                    ]
+                  }
+                ]
+              }
             }
-          }
-        ]
-      },
-      Description: {
-        'ui:widget': 'textarea'
-      },
-      DOI: {
-        'ui:widget': 'textarea'
+          ]
+        },
+        Description: {
+          'ui:widget': 'textarea'
+        },
+        DOI: {
+          'ui:widget': 'textarea'
+        }
       }
     },
     MissingReason: {},
