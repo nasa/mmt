@@ -1,0 +1,16 @@
+.advanced-search-filter-bar {
+  max-width: 100%;
+
+  &__label {
+    flex-shrink: 0;
+  }
+
+  &__query {
+    // Caps the chip's width so a long query wraps onto further lines instead of widening the bar.
+    min-width: 0;
+    max-width: 40rem;
+
+    // Lets an unbroken run (e.g. a long quoted value) wrap too, instead of just whole words.
+    word-break: break-word;
+  }
+}
