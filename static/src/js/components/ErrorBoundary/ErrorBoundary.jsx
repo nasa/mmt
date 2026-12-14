@@ -106,8 +106,11 @@ class ErrorBoundary extends React.Component {
 
   componentDidCatch(error) {
     // Log the real Error object along with the plain-language message the user was shown,
-    // so a support request can be traced back to this log entry.
-    errorLogger(error, 'ErrorBoundary', resolveErrorMessage(error))
+    // so a support request can be traced back to this log entry. Wrap in Promise.resolve
+    // since a mocked errorLogger (common in tests) may not return a promise, and swallow
+    // any failure from errorLogger itself so a logging failure doesn't surface as a second,
+    // unrelated error.
+    Promise.resolve(errorLogger(error, 'ErrorBoundary', resolveErrorMessage(error))).catch(() => {})
   }
 
   render() {

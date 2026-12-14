@@ -32,6 +32,26 @@ describe('errorLogger', () => {
     })
   })
 
+  describe('when called with an Error instance whose cause is itself an Error', () => {
+    test('serializes the cause message and stack instead of losing them', async () => {
+      const cause = new Error('Root cause error')
+      const error = new Error('Mock error', { cause })
+      const action = 'Error Logger test'
+
+      await errorLogger(error, action)
+
+      expect(fetch).toHaveBeenCalledTimes(1)
+
+      const [, options] = fetch.mock.calls[0]
+      const body = JSON.parse(options.body)
+
+      expect(body.cause).toEqual({
+        message: cause.message,
+        stack: cause.stack
+      })
+    })
+  })
+
   describe('when called with a string', () => {
     test('logs the string as the message with no stack or cause', async () => {
       const error = 'Mock error string'

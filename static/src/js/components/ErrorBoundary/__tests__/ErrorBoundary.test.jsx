@@ -94,4 +94,38 @@ describe('ErrorBoundary', () => {
       }))
     })
   })
+
+  describe('when errorLogger itself rejects', () => {
+    test('still renders the error banner without an unhandled rejection', async () => {
+      vi.spyOn(console, 'error').mockImplementation(() => {})
+
+      // Force errorLogger's own promise to reject (rather than resolve via its internal
+      // .catch), simulating a failure before the fetch call itself, e.g. in getApplicationConfig.
+      fetch.mockImplementation(() => {
+        throw new Error('fetch is unavailable')
+      })
+
+      const unhandledRejection = vi.fn()
+      process.on('unhandledRejection', unhandledRejection)
+
+      const ThrowError = () => {
+        throw new Error('Test for ErrorBoundary')
+      }
+
+      render(
+        <ErrorBoundary>
+          <ThrowError />
+        </ErrorBoundary>
+      )
+
+      expect(screen.getByText('Test for ErrorBoundary')).toBeInTheDocument()
+
+      // Flush microtasks so a rejected errorLogger() promise would have surfaced by now.
+      await new Promise((resolve) => { setTimeout(resolve, 0) })
+
+      expect(unhandledRejection).not.toHaveBeenCalled()
+
+      process.off('unhandledRejection', unhandledRejection)
+    })
+  })
 })

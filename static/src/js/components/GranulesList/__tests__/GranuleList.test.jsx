@@ -215,7 +215,9 @@ describe('GranulesList component', () => {
         error: new GraphQLError('An error occurred')
       }])
 
-      await screen.findByText(/An error occurred/)
+      // ErrorBoundary maps Apollo network errors to a plain-language message
+      // rather than surfacing the raw error text to the user.
+      await screen.findByText(/A network error occurred\. Please try again\./)
     })
   })
 })
