@@ -157,13 +157,15 @@ const PermissionList = () => {
 
         refetch()
       },
-      onError: () => {
+      onError: (deleteError) => {
+        const userMessage = 'Error deleting collection permission'
+
         addNotification({
-          message: 'Error deleting collection permission',
+          message: userMessage,
           variant: 'danger'
         })
 
-        errorLogger('Unable delete collection permission', 'Permission List: deleteAcl Mutation')
+        errorLogger(deleteError, 'PermissionList: deleteAclMutation', userMessage)
 
         setShowDeleteModal(false)
       }

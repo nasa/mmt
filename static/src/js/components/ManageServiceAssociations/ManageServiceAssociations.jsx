@@ -60,13 +60,15 @@ const ManageServiceAssociations = () => {
 
       setServiceConceptIds([])
     },
-    onError: () => {
+    onError: (deleteError) => {
+      const userMessage = 'Error disassociating service'
+
       addNotification({
-        message: 'Error disassociating service',
+        message: userMessage,
         variant: 'danger'
       })
 
-      errorLogger(`Unable to disassociate service record for ${conceptId}`, 'Manage Service Association: deleteAssociation Mutation')
+      errorLogger(deleteError, 'ManageServiceAssociations: deleteAssociationMutation', `${userMessage} record for ${conceptId}`)
     }
   })
 

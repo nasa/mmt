@@ -151,11 +151,14 @@ const DraftPageHeader = () => {
 
       navigate(`/templates/collection/${response.id}`)
     } else {
-      errorLogger('Error creating template', 'DraftPreview: handleTemplate')
+      const userMessage = 'Error creating template'
+
       addNotification({
-        message: 'Error creating template',
+        message: userMessage,
         variant: 'danger'
       })
+
+      errorLogger(new Error(userMessage), 'DraftPage: handleTemplate', userMessage)
     }
   }
 

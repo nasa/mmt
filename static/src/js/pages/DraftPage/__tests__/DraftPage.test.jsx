@@ -693,7 +693,11 @@ describe('DraftPage', () => {
         expect(navigateSpy).toHaveBeenCalledTimes(0)
 
         expect(errorLogger).toHaveBeenCalledTimes(1)
-        expect(errorLogger).toHaveBeenCalledWith('Error creating template', 'DraftPreview: handleTemplate')
+        expect(errorLogger).toHaveBeenCalledWith(
+          expect.any(Error),
+          'DraftPage: handleTemplate',
+          'Error creating template'
+        )
       })
     })
   })

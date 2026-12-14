@@ -326,7 +326,11 @@ describe('TemplatePreview', () => {
         await user.click(yesButton)
 
         expect(errorLogger).toHaveBeenCalledTimes(1)
-        expect(errorLogger).toHaveBeenCalledWith('Error deleting template', 'TemplatePreview: deleteTemplate')
+        expect(errorLogger).toHaveBeenCalledWith(
+          expect.any(Error),
+          'TemplatePreview: deleteTemplate',
+          'Error deleting template'
+        )
       })
     })
 

@@ -112,13 +112,15 @@ const GroupList = ({ isAdminPage }) => {
 
         refetch()
       },
-      onError: () => {
+      onError: (deleteError) => {
+        const userMessage = 'Error deleting group'
+
         addNotification({
-          message: 'Error deleting group',
+          message: userMessage,
           variant: 'danger'
         })
 
-        errorLogger('Unable delete group', 'Group List: deleteGroup Mutation')
+        errorLogger(deleteError, 'GroupList: deleteGroupMutation', userMessage)
       }
     })
 

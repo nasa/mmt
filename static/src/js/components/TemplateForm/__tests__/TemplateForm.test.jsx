@@ -664,7 +664,11 @@ describe('TemplateForm', () => {
         await user.click(button)
 
         expect(errorLogger).toHaveBeenCalledTimes(1)
-        expect(errorLogger).toHaveBeenCalledWith('Error saving template', 'TemplateForm: updateTemplate')
+        expect(errorLogger).toHaveBeenCalledWith(
+          expect.any(Error),
+          'TemplateForm: updateTemplate',
+          'Error saving template'
+        )
       })
     })
 
@@ -682,7 +686,11 @@ describe('TemplateForm', () => {
         await user.click(modalButton)
 
         expect(errorLogger).toHaveBeenCalledTimes(1)
-        expect(errorLogger).toHaveBeenCalledWith('Error creating template', 'TemplateForm: createTemplate')
+        expect(errorLogger).toHaveBeenCalledWith(
+          expect.any(Error),
+          'TemplateForm: createTemplate',
+          'Error creating template'
+        )
       })
     })
 

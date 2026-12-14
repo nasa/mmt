@@ -177,8 +177,9 @@ describe('PermissionPage', () => {
         expect(errorLogger).toHaveBeenCalledTimes(1)
 
         expect(errorLogger).toHaveBeenCalledWith(
-          'Unable delete collection permission',
-          'Permission Page: deleteAcl Mutation'
+          expect.any(Error),
+          'PermissionPage: deleteAclMutation',
+          'Error deleting collection permission'
         )
       })
     })

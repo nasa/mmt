@@ -128,12 +128,14 @@ const TemplatePreview = () => {
       toggleShowDeleteModal(false)
       navigate('/templates/collections')
     } else {
+      const userMessage = 'Error deleting template'
+
       addNotification({
-        message: 'Error deleting template',
+        message: userMessage,
         variant: 'danger'
       })
 
-      errorLogger('Error deleting template', 'TemplatePreview: deleteTemplate')
+      errorLogger(new Error(userMessage), 'TemplatePreview: deleteTemplate', userMessage)
 
       toggleShowDeleteModal(false)
     }
