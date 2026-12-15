@@ -298,7 +298,7 @@ const AdvancedSearchResultsList = ({ advancedQuery, limit, onEditQuery }) => {
           <span className="advanced-search-filter-bar__label text-secondary small fw-bold text-nowrap pt-1">
             Advanced search
           </span>
-          <span className="advanced-search-filter-bar__query bg-light-dark border rounded font-monospace small px-2 py-1">
+          <span className="advanced-search-filter-bar__query bg-white border rounded font-monospace small px-2 py-1">
             {advancedQuery}
           </span>
           <Button
@@ -315,7 +315,7 @@ const AdvancedSearchResultsList = ({ advancedQuery, limit, onEditQuery }) => {
             className="flex-shrink-0"
             onClick={clearAdvancedQuery}
             size="sm"
-            variant="primary"
+            variant="outline-secondary"
           >
             Clear
           </Button>
