@@ -63,7 +63,7 @@ describe('getTemplate', () => {
   describe('when the object is not found', () => {
     test('returns a status code 404', async () => {
       const listObjectsMock = vi.spyOn(s3ListObjects, 's3ListObjects').mockResolvedValue([])
-      const consoleMock = vi.spyOn(console, 'log').mockImplementation(() => {})
+      const consoleMock = vi.spyOn(console, 'error').mockImplementation(() => {})
 
       const event = {
         pathParameters: {
@@ -79,7 +79,42 @@ describe('getTemplate', () => {
       expect(listObjectsMock).toHaveBeenCalledWith(expect.any(Object))
 
       expect(consoleMock).toHaveBeenCalledTimes(1)
-      expect(consoleMock).toHaveBeenCalledWith('getTemplate Error:', expect.any(Object))
+      expect(consoleMock).toHaveBeenCalledWith('getTemplate Error: No template found for id "mock-id"')
+    })
+  })
+
+  describe('when retrieving the matched object from s3 fails', () => {
+    test('returns a status code 500', async () => {
+      const listObjectsMock = vi.spyOn(s3ListObjects, 's3ListObjects').mockResolvedValue([{
+        Key: 'MMT_1/mock-id'
+      }])
+
+      const consoleMock = vi.spyOn(console, 'error').mockImplementation(() => {})
+
+      const s3Error = new Error('S3 error')
+      s3ClientMock.on(GetObjectCommand).rejects(s3Error)
+
+      const event = {
+        headers: {
+          Authorization: 'Bearer ABC-1'
+        },
+        pathParameters: {
+          id: 'mock-id'
+        }
+      }
+
+      const response = await getTemplate(event)
+
+      expect(response.statusCode).toBe(500)
+
+      expect(listObjectsMock).toHaveBeenCalledTimes(1)
+
+      expect(consoleMock).toHaveBeenCalledTimes(1)
+      expect(consoleMock).toHaveBeenCalledWith('getTemplate Error:', {
+        message: 'S3 error',
+        name: 'Error',
+        stack: s3Error.stack
+      })
     })
   })
 

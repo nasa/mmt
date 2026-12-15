@@ -6,6 +6,7 @@ import { debounce, startCase } from 'lodash-es'
 import useMMTCookie from '@/js/hooks/useMMTCookie'
 
 import CustomWidgetWrapper from '../CustomWidgetWrapper/CustomWidgetWrapper'
+import errorLogger from '../../utils/errorLogger'
 import shouldFocusField from '../../utils/shouldFocusField'
 
 /**
@@ -127,7 +128,13 @@ const CustomAsyncMultiSelectWidget = ({
           Authorization: `Bearer ${mmtJwt}`
         }
       })
-        .then((response) => response.json())
+        .then((response) => {
+          if (!response.ok) {
+            throw new Error(`HTTP error, status ${response.status}`)
+          }
+
+          return response.json()
+        })
         .then((data) => {
           const options = data.map((edlUser) => ({
             value: edlUser,
@@ -137,6 +144,12 @@ const CustomAsyncMultiSelectWidget = ({
 
           // Use the callback function to set the values as select options
           callback(options)
+        })
+        .catch((error) => {
+          errorLogger(error, 'CustomAsyncMultiSelectWidget: loadOptions', 'An error occurred while searching for users.')
+
+          // Resolve the callback with no options so the dropdown doesn't hang indefinitely
+          callback([])
         })
     }
   }, 1000)

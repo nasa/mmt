@@ -6,8 +6,10 @@ import AuthContext from '@/js/context/AuthContext'
 
 import CustomAsyncMultiSelectWidget from '../CustomAsyncMultiSelectWidget'
 import CustomWidgetWrapper from '../../CustomWidgetWrapper/CustomWidgetWrapper'
+import errorLogger from '../../../utils/errorLogger'
 
 vi.mock('../../CustomWidgetWrapper/CustomWidgetWrapper')
+vi.mock('../../../utils/errorLogger')
 
 const setup = (overrideProps = {}) => {
   const formContext = {
@@ -177,6 +179,66 @@ describe('CustomAsyncMultiSelectWidget', () => {
         id: 'testuser1',
         label: 'Test User 1'
       }])
+    })
+  })
+
+  describe('when the search request fails', () => {
+    test('logs the error and does not leave the dropdown hanging', async () => {
+      global.fetch.mockResolvedValue({
+        ok: false,
+        status: 500
+      })
+
+      const { user } = setup({
+        required: true
+      })
+
+      const select = screen.getByRole('combobox')
+      await user.click(select)
+
+      await user.type(select, 'test', { delay: null })
+
+      expect(await screen.findByText('Please enter 3 or more characters')).toBeInTheDocument()
+
+      // `loadOptions` is re-created on every render and debounced independently each
+      // time, so react-select's internal re-renders during typing can produce more
+      // than one call here; what matters for this fix is that every call it does make
+      // reports the real error with the right action and user message.
+      expect(errorLogger.mock.calls.length).toBeGreaterThan(0)
+      errorLogger.mock.calls.forEach((call) => {
+        expect(call).toEqual([
+          expect.objectContaining({ message: 'HTTP error, status 500' }),
+          'CustomAsyncMultiSelectWidget: loadOptions',
+          'An error occurred while searching for users.'
+        ])
+      })
+    })
+  })
+
+  describe('when the search request rejects', () => {
+    test('logs the error and does not leave the dropdown hanging', async () => {
+      const networkError = new Error('Network error')
+      global.fetch.mockRejectedValue(networkError)
+
+      const { user } = setup({
+        required: true
+      })
+
+      const select = screen.getByRole('combobox')
+      await user.click(select)
+
+      await user.type(select, 'test', { delay: null })
+
+      expect(await screen.findByText('Please enter 3 or more characters')).toBeInTheDocument()
+
+      expect(errorLogger.mock.calls.length).toBeGreaterThan(0)
+      errorLogger.mock.calls.forEach((call) => {
+        expect(call).toEqual([
+          networkError,
+          'CustomAsyncMultiSelectWidget: loadOptions',
+          'An error occurred while searching for users.'
+        ])
+      })
     })
   })
 

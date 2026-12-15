@@ -49,10 +49,16 @@ const getTemplates = async (event) => {
       headers: defaultResponseHeaders
     }
   } catch (error) {
-    console.log('getTemplates Error:', error)
+    const { message, name, stack } = error
+
+    console.error('getTemplates Error:', {
+      message,
+      name,
+      stack
+    })
 
     return {
-      statusCode: 404,
+      statusCode: 500,
       headers: defaultResponseHeaders
     }
   }

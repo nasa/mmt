@@ -42,6 +42,16 @@ const getTemplate = async (event) => {
       return false
     })
 
+    // No object in the bucket matches the requested id -- this is a genuine "not found".
+    if (object == null) {
+      console.error(`getTemplate Error: No template found for id "${id}"`)
+
+      return {
+        statusCode: 404,
+        headers: defaultResponseHeaders
+      }
+    }
+
     const key = object.Key
 
     const providerIds = await fetchProviders(event)
@@ -82,10 +92,16 @@ const getTemplate = async (event) => {
       headers: defaultResponseHeaders
     }
   } catch (error) {
-    console.log('getTemplate Error:', error)
+    const { message, name, stack } = error
+
+    console.error('getTemplate Error:', {
+      message,
+      name,
+      stack
+    })
 
     return {
-      statusCode: 404,
+      statusCode: 500,
       headers: defaultResponseHeaders
     }
   }
