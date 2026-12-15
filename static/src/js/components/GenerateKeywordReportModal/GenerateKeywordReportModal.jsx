@@ -9,6 +9,7 @@ import { kmsGetConceptUpdatesReport } from '@/js/utils/kmsGetConceptUpdatesRepor
 import CustomModal from '@/js/components/CustomModal/CustomModal'
 import KmsConceptVersionSelector from '@/js/components/KmsConceptVersionSelector/KmsConceptVersionSelector'
 import useKmsConceptVersions from '@/js/hooks/useKmsConceptVersions'
+import errorLogger from '@/js/utils/errorLogger'
 
 const GenerateKeywordReportModal = ({
   show,
@@ -48,8 +49,9 @@ const GenerateKeywordReportModal = ({
         userId
       })
     } catch (error) {
-      setStatus('Error generating report.')
-      console.error('Error generating report:', error)
+      const userMessage = 'Error generating report.'
+      setStatus(userMessage)
+      errorLogger(error, 'GenerateKeywordReportModal: handleSubmit', userMessage)
     } finally {
       setIsLoading(false) // Hide spinner
     }

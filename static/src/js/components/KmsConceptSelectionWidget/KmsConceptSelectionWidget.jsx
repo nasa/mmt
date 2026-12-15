@@ -14,6 +14,7 @@ import {
 } from '@/js/components/KmsConceptSelectionEditModal/KmsConceptSelectionEditModal'
 import { getKmsConceptFullPaths } from '@/js/utils/getKmsConceptFullPaths'
 import { getVersionName } from '@/js/utils/getVersionName'
+import errorLogger from '@/js/utils/errorLogger'
 import CustomWidgetWrapper from '../CustomWidgetWrapper/CustomWidgetWrapper'
 
 import './KmsConceptSelectionWidget.scss'
@@ -75,8 +76,9 @@ const KmsConceptSelectionWidget = ({
         setKeywordLabel(lastField)
         setFullPath(fullPaths.join('\n'))
       } catch (errorObj) {
-        console.error(`Error fetching keyword for ${value}`, errorObj)
-        setError(`Error fetching keyword for ${value}`)
+        const userMessage = `Error fetching keyword for ${value}`
+        setError(userMessage)
+        errorLogger(errorObj, 'KmsConceptSelectionWidget: fetchFullPaths', userMessage)
       }
     }
 

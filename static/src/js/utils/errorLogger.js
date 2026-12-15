@@ -26,35 +26,42 @@ const serializeCause = (cause) => {
  * so a support request can be traced back to this log entry.
  */
 const errorLogger = async (error, action, userMessage) => {
-  const location = window.location.href
+  // Logging a failure should never itself throw or produce an unhandled rejection
+  // (e.g. a misconfigured fetch mock in tests, or a real network/config failure) -
+  // swallow any internal failure so callers can call this fire-and-forget.
+  try {
+    const location = window.location.href
 
-  const isErrorInstance = error instanceof Error
+    const isErrorInstance = error instanceof Error
 
-  const message = isErrorInstance ? error.message : error
-  const stack = isErrorInstance ? error.stack : undefined
-  const cause = isErrorInstance ? serializeCause(error.cause) : undefined
+    const message = isErrorInstance ? error.message : error
+    const stack = isErrorInstance ? error.stack : undefined
+    const cause = isErrorInstance ? serializeCause(error.cause) : undefined
 
-  const errorObj = {
-    message,
-    stack,
-    cause,
-    userMessage,
-    location,
-    action
+    const errorObj = {
+      message,
+      stack,
+      cause,
+      userMessage,
+      location,
+      action
+    }
+    const { apiHost } = getApplicationConfig()
+
+    const options = {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify(errorObj)
+    }
+
+    const response = await fetch(`${apiHost}/error-logger`, options)
+
+    return await response.text()
+  } catch (loggingError) {
+    return undefined
   }
-  const { apiHost } = getApplicationConfig()
-
-  const options = {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json'
-    },
-    body: JSON.stringify(errorObj)
-  }
-
-  await fetch(`${apiHost}/error-logger`, (options))
-    .then((response) => response.text())
-    .catch((err) => err)
 }
 
 export default errorLogger

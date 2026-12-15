@@ -155,8 +155,9 @@ const KeywordManagerPage = () => {
           }
         }
       } catch (error) {
-        console.error('Error in deleteKmsConcept:', error)
-        setDeleteError(error.message || 'An error occurred while deleting the node.')
+        const userMessage = error.message || 'An error occurred while deleting the node.'
+        setDeleteError(userMessage)
+        errorLogger(error, 'KeywordManagerPage: deleteKmsConcept', userMessage)
       } finally {
         setIsDeleting(false)
       }
@@ -199,7 +200,9 @@ const KeywordManagerPage = () => {
       setShowKeywordForm(false)
       setShowPublishModal(false) // Close the modal only on success
     } catch (error) {
-      setPublishError('Error publishing new keyword version. Please try again in a few minutes.')
+      const userMessage = 'Error publishing new keyword version. Please try again in a few minutes.'
+      setPublishError(userMessage)
+      errorLogger(error, 'KeywordManagerPage: handlePublishVersion', userMessage)
     } finally {
       setShowPublishingModal(false)
     }

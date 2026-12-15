@@ -276,10 +276,16 @@ const PermissionForm = ({ selectedCollectionsPageSize }) => {
     if (data && conceptId !== 'new') {
       const { acl } = data
       if (!acl) {
+        const userMessage = `${conceptId} was not found.`
+
         addNotification({
-          message: `${conceptId} was not found.`,
+          message: userMessage,
           variant: 'danger'
         })
+
+        // Logging this helps spot CMR replication lag: the permission may simply not
+        // have propagated yet rather than truly not existing.
+        errorLogger(new Error(`Permission not found: ${conceptId}`), 'PermissionForm: getCollectionForPermissionForm', userMessage)
 
         navigate('/permissions')
       }

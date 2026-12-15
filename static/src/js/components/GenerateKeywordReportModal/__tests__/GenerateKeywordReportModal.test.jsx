@@ -8,10 +8,12 @@ import userEvent from '@testing-library/user-event'
 import { expect, vi } from 'vitest'
 import { kmsGetConceptUpdatesReport } from '@/js/utils/kmsGetConceptUpdatesReport'
 import getKmsConceptVersions from '@/js/utils/getKmsConceptVersions'
+import errorLogger from '@/js/utils/errorLogger'
 import GenerateKeywordReportModal from '../GenerateKeywordReportModal'
 
 vi.mock('@/js/utils/kmsGetConceptUpdatesReport')
 vi.mock('@/js/utils/getKmsConceptVersions')
+vi.mock('@/js/utils/errorLogger')
 
 const setup = ({
   overrideProps = {}
@@ -172,7 +174,6 @@ describe('GenerateKeywordReportModal', () => {
   test('handles error during report generation', async () => {
     const mockError = new Error('Failed to generate report')
     kmsGetConceptUpdatesReport.mockRejectedValueOnce(mockError)
-    const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
 
     const { user } = setup()
 
@@ -181,10 +182,12 @@ describe('GenerateKeywordReportModal', () => {
 
     // Verify error was logged
     await waitFor(() => {
-      expect(consoleSpy).toHaveBeenCalledWith('Error generating report:', mockError)
+      expect(errorLogger).toHaveBeenCalledWith(
+        mockError,
+        'GenerateKeywordReportModal: handleSubmit',
+        'Error generating report.'
+      )
     })
-
-    consoleSpy.mockRestore()
   })
 
   test('handles modal close correctly', async () => {
@@ -222,7 +225,6 @@ describe('GenerateKeywordReportModal', () => {
     ]
     getKmsConceptVersions.mockResolvedValue({ versions: mockVersions })
 
-    const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
     const { user } = setup()
 
     // Wait for versions to load
@@ -251,11 +253,13 @@ describe('GenerateKeywordReportModal', () => {
 
     // Verify error was logged
     await waitFor(() => {
-      expect(consoleSpy).toHaveBeenCalledWith('Error generating report:', mockError)
+      expect(errorLogger).toHaveBeenCalledWith(
+        mockError,
+        'GenerateKeywordReportModal: handleSubmit',
+        'Error generating report.'
+      )
     })
 
     expect(await screen.findByText('Error generating report.')).toBeVisible()
-
-    consoleSpy.mockRestore() // Removing the spy on console.error
   })
 })
