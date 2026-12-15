@@ -22,9 +22,14 @@ const GenerateKeywordReportModal = ({
   const [isLoading, setIsLoading] = useState(false) // State for spinner
   const [status, setStatus] = useState(null)
   const {
+    error: versionsError,
     isLoading: areVersionsLoading,
     versions
   } = useKmsConceptVersions({ enabled: show })
+
+  useEffect(() => {
+    if (versionsError) setStatus(versionsError)
+  }, [versionsError])
 
   useEffect(() => {
     if (!selectedVersion) {

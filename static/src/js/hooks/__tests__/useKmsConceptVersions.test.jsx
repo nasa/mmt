@@ -5,14 +5,16 @@ import {
 } from '@testing-library/react'
 
 import getKmsConceptVersions from '@/js/utils/getKmsConceptVersions'
+import errorLogger from '@/js/utils/errorLogger'
 
 import useKmsConceptVersions from '../useKmsConceptVersions'
 
 vi.mock('@/js/utils/getKmsConceptVersions')
+vi.mock('@/js/utils/errorLogger')
 
 describe('useKmsConceptVersions', () => {
   beforeEach(() => {
-    vi.spyOn(console, 'error').mockImplementation(() => {})
+    vi.clearAllMocks()
   })
 
   afterEach(() => {
@@ -98,7 +100,12 @@ describe('useKmsConceptVersions', () => {
 
       await waitFor(() => expect(result.current.isLoading).toBe(false))
       expect(result.current.versions).toEqual([])
-      expect(console.error).toHaveBeenCalledWith('Error fetching versions:', error)
+      expect(result.current.error).toBe('Failed to load keyword versions. Please try again.')
+      expect(errorLogger).toHaveBeenCalledWith(
+        error,
+        'useKmsConceptVersions: fetchVersions',
+        'Failed to load keyword versions. Please try again.'
+      )
     })
   })
 })

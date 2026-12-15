@@ -96,10 +96,16 @@ const KeywordManagerPage = () => {
   const { tokenValue, user } = useAuthContext()
   const { uid } = user || {}
   const {
+    error: versionsError,
     isLoading: areVersionsLoading,
     refresh: refreshVersions,
     versions
   } = useKmsConceptVersions()
+
+  useEffect(() => {
+    if (versionsError) setShowError(versionsError)
+  }, [versionsError])
+
   const draftVersion = useMemo(() => {
     const draftOption = versions.find((option) => option.type === 'draft')
 

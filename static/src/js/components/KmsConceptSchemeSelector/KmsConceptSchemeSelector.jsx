@@ -3,6 +3,7 @@ import React, { useEffect, useState } from 'react'
 import Select from 'react-select'
 
 import getKmsConceptSchemes from '@/js/utils/getKmsConceptSchemes'
+import errorLogger from '@/js/utils/errorLogger'
 
 /**
  * KmsConceptSchemeSelector component
@@ -21,6 +22,8 @@ const KmsConceptSchemeSelector = ({ version, defaultScheme, onSchemeSelect }) =>
   const [selectedScheme, setSelectedScheme] = useState(null)
   // State for tracking loading status
   const [loading, setLoading] = useState(true)
+  // State for tracking an error fetching the schemes
+  const [error, setError] = useState(null)
 
   useEffect(() => {
     /**
@@ -32,10 +35,13 @@ const KmsConceptSchemeSelector = ({ version, defaultScheme, onSchemeSelect }) =>
         setSchemes([])
         setSelectedScheme(null)
         setLoading(false)
+        setError(null)
         onSchemeSelect(null)
 
         return
       }
+
+      setError(null)
 
       try {
         // Fetch schemes from the API
@@ -63,9 +69,11 @@ const KmsConceptSchemeSelector = ({ version, defaultScheme, onSchemeSelect }) =>
         }
 
         setLoading(false)
-      } catch (error) {
-        console.error('Error fetching schemes:', error)
+      } catch (fetchError) {
+        const userMessage = 'Failed to load schemes. Please try again.'
+        setError(userMessage)
         setLoading(false)
+        errorLogger(fetchError, 'KmsConceptSchemeSelector: fetchSchemes', userMessage)
       }
     }
 
@@ -88,13 +96,16 @@ const KmsConceptSchemeSelector = ({ version, defaultScheme, onSchemeSelect }) =>
   }
 
   return (
-    <Select
-      isLoading={loading}
-      options={schemes}
-      value={selectedScheme ?? defaultScheme}
-      onChange={handleChange}
-      placeholder="Select scheme..."
-    />
+    <>
+      <Select
+        isLoading={loading}
+        options={schemes}
+        value={selectedScheme ?? defaultScheme}
+        onChange={handleChange}
+        placeholder="Select scheme..."
+      />
+      {error && <div className="text-danger mt-1">{error}</div>}
+    </>
   )
 }
 

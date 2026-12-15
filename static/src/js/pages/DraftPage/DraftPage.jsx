@@ -138,27 +138,38 @@ const DraftPageHeader = () => {
   }, [publishErrors])
 
   const handleTemplate = async () => {
-    const response = await createTemplate(providerId, mmtJwt, {
-      TemplateName: '',
-      ...ummMetadata
-    })
+    const userMessage = 'Error creating template'
 
-    if (response.id) {
-      addNotification({
-        message: 'Collection template created successfully',
-        variant: 'success'
+    try {
+      const response = await createTemplate(providerId, mmtJwt, {
+        TemplateName: '',
+        ...ummMetadata
       })
 
-      navigate(`/templates/collection/${response.id}`)
-    } else {
-      const userMessage = 'Error creating template'
+      if (response.id) {
+        addNotification({
+          message: 'Collection template created successfully',
+          variant: 'success'
+        })
 
+        navigate(`/templates/collection/${response.id}`)
+      } else {
+        addNotification({
+          message: userMessage,
+          variant: 'danger'
+        })
+
+        errorLogger(new Error(userMessage), 'DraftPage: handleTemplate', userMessage)
+      }
+    } catch (templateError) {
+      // CreateTemplate can throw when the lambda returns an empty body (e.g. a 401/500),
+      // which response.json() can't parse -- without this, the user saw nothing at all.
       addNotification({
         message: userMessage,
         variant: 'danger'
       })
 
-      errorLogger(new Error(userMessage), 'DraftPage: handleTemplate', userMessage)
+      errorLogger(templateError, 'DraftPage: handleTemplate', userMessage)
     }
   }
 

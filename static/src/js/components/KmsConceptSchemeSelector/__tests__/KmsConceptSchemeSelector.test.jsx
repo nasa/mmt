@@ -7,9 +7,11 @@ import {
 import userEvent from '@testing-library/user-event'
 import { vi } from 'vitest'
 import getKmsConceptSchemes from '@/js/utils/getKmsConceptSchemes'
+import errorLogger from '@/js/utils/errorLogger'
 import KmsConceptSchemeSelector from '../KmsConceptSchemeSelector'
 
 vi.mock('@/js/utils/getKmsConceptSchemes')
+vi.mock('@/js/utils/errorLogger')
 
 beforeAll(() => {
   vi.spyOn(console, 'log').mockImplementation(() => {})
@@ -128,17 +130,22 @@ describe('KmsConceptSchemeSelector', () => {
   })
 
   describe('when fetching schemes fails', () => {
-    test('should log error and keep loading state', async () => {
-      console.error = vi.fn()
-      getKmsConceptSchemes.mockRejectedValue(new Error('Failed to fetch schemes'))
+    test('logs the error and shows the user a message', async () => {
+      const fetchError = new Error('Failed to fetch schemes')
+      getKmsConceptSchemes.mockRejectedValue(fetchError)
 
       render(<KmsConceptSchemeSelector version={mockVersion} onSchemeSelect={mockOnSchemeSelect} />)
 
       await waitFor(() => {
-        expect(console.error).toHaveBeenCalledWith('Error fetching schemes:', expect.any(Error))
+        expect(errorLogger).toHaveBeenCalledWith(
+          fetchError,
+          'KmsConceptSchemeSelector: fetchSchemes',
+          'Failed to load schemes. Please try again.'
+        )
       })
 
       expect(screen.getByText('Select scheme...')).toBeInTheDocument()
+      expect(screen.getByText('Failed to load schemes. Please try again.')).toBeInTheDocument()
     })
   })
 
