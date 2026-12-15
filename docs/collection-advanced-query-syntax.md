@@ -108,6 +108,27 @@ platform.short_name = "A" or platform.short_name = "B"
 }
 ```
 
+`and`-ing the *same* subfield with two different values, by contrast, can't describe one
+entry (a single platform can't be both "Aqua" and "Terra"), so each value becomes its own
+separate entry instead — "has a platform named Aqua *and* a platform named Terra":
+
+**Query**
+```
+platform.short_name = "Aqua" and platform.short_name = "Terra"
+```
+
+**Result**
+```json
+{
+  "condition": {
+    "and": [
+      { "platform": { "short_name": "Aqua" } },
+      { "platform": { "short_name": "Terra" } }
+    ]
+  }
+}
+```
+
 Each nested field's allowed subfields are listed in [Field reference](#field-reference)
 below. `any` matches against any of that field's subfields — e.g. `platform.any = "ERF"`
 instead of naming `short_name` specifically.
@@ -403,7 +424,7 @@ A few examples of what gets rejected, and why:
 | `platform.foo = "ERF"` | Unknown subfield 'foo' for 'platform'. Expected one of: category, series_entity, ... |
 | `short_name.foo = "ABC"` | Field 'short_name' doesn't take a subfield ('short_name.foo'). |
 | `bounding_box = [-45, 15, 0]` | 'bounding_box = [...]' needs exactly 4 numbers: west, south, east, north (got 3). |
-| `platform.short_name = "A" and platform.short_name = "B"` | Conflicting value for 'platform.short_name' in an 'and' expression — use 'or' instead if either value should match. |
+| `bounding_box.west = -45 and bounding_box.west = -90` | Conflicting value for 'bounding_box.west' in an 'and' expression — use 'or' instead if either value should match. |
 | `additional_attribute_name = "foo"` | Field 'additional_attribute_name' isn't supported ... |
 
 

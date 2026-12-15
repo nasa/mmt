@@ -138,16 +138,39 @@ describe('parseAdvancedQuery', () => {
       })
     })
 
-    test('throws when the same subfield is given conflicting values', () => {
-      expect(() => parseAdvancedQuery(
+    test('keeps conflicting values on the same subfield as separate entries instead of merging them', () => {
+      // CMR's nested-array fields (platform, instrument, ...) can have more than one matching
+      // entry on a collection, so this means "has a platform named A AND a platform named B" --
+      // confirmed against CMR directly: this condition returns real (non-zero) hits.
+      expect(parseAdvancedQuery(
         'platform.short_name = "A" and platform.short_name = "B"'
-      )).toThrow(/Conflicting value for 'platform.short_name'/)
+      )).toEqual({
+        condition: {
+          and: [
+            { platform: { short_name: 'A' } },
+            { platform: { short_name: 'B' } }
+          ]
+        }
+      })
     })
 
-    test('still catches a conflicting value even when an incompatible-option leaf is interleaved between them', () => {
-      expect(() => parseAdvancedQuery(
+    test('still keeps a conflicting value as a separate entry even when an incompatible-option leaf is interleaved between them', () => {
+      expect(parseAdvancedQuery(
         'platform.short_name = "A" and platform.long_name ~= "X*" and platform.short_name = "B"'
-      )).toThrow(/Conflicting value for 'platform.short_name'/)
+      )).toEqual({
+        condition: {
+          and: [
+            { platform: { short_name: 'A' } },
+            {
+              platform: {
+                long_name: 'X*',
+                pattern: true
+              }
+            },
+            { platform: { short_name: 'B' } }
+          ]
+        }
+      })
     })
 
     test('still merges into an earlier compatible candidate even when an incompatible-option leaf comes between them', () => {

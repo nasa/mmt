@@ -542,7 +542,7 @@ const getDeclaredOptions = (props) => declaredOptionsByProps.get(props) || {}
 
 // Merges sibling `and` leaves on a nested field, gated on matching options so one leaf's
 // option doesn't spread to a sibling that didn't ask for it. A field keeps every candidate
-// object (not just the latest), so an interleaved leaf can't hide a real conflict.
+// object (not just the latest), so a same-subfield conflict starts a new one instead of hiding it.
 // Example: mergeAndSiblings([{ platform: { short_name: 'A' } }, { platform: { long_name: 'Alpha' } }]) => [{ platform: { short_name: 'A', long_name: 'Alpha' } }]
 const mergeAndSiblings = (items) => {
   const merged = []
@@ -623,7 +623,10 @@ const mergeAndSiblings = (items) => {
         return true
       }
 
-      if (existingProps.pattern !== true) {
+      // A multi-valued CMR nested field (platform, instrument, ...) can have more than one
+      // matching entry, so a same-subfield conflict here means a new entry, not an error --
+      // unlike bounding_box/temporal, which aren't arrays and can't be split that way.
+      if (existingProps.pattern !== true && FIELD_DEFINITIONS[field] !== FIELD_KIND.NESTED) {
         throw new Error(`Conflicting value for '${field}.${conflictingKey}' in an 'and' expression — use 'or' instead if either value should match.`)
       }
 
