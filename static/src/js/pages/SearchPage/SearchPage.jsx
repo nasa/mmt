@@ -230,8 +230,17 @@ const SearchBar = ({ showAdvancedSearchModal, toggleAdvancedSearchModal }) => {
               placement="top"
               trigger={['hover']}
             >
-              <span className="d-inline-block ms-2">
+              <span
+                className="d-flex align-items-center flex-shrink-0 ms-1"
+                style={
+                  {
+                    width: '2.625rem',
+                    height: '2.625rem'
+                  }
+                }
+              >
                 <Button
+                  className="justify-content-center w-100 h-100"
                   variant="primary"
                   onClick={() => toggleAdvancedSearchModal(true)}
                   Icon={FaSlidersH}
