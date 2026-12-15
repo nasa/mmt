@@ -15,10 +15,13 @@ import userEvent from '@testing-library/user-event'
 
 import * as getConfig from 'sharedUtils/getConfig'
 
+import AuthContext from '@/js/context/AuthContext'
 import CollectionSelectionContextProvider from '@/js/providers/CollectionSelectionContextProvider/CollectionSelectionContextProvider'
 import NotificationsContextProvider from '@/js/providers/NotificationsContextProvider/NotificationsContextProvider'
 import Notifications from '@/js/components/Notifications/Notifications'
 import useCollectionSelectionContext from '@/js/hooks/useCollectionSelectionContext'
+
+import searchAdvancedConceptIds from '../../../utils/searchAdvancedConceptIds'
 
 import {
   multiPageCollectionSearchPage1,
@@ -35,6 +38,8 @@ import {
 } from './__mocks__/searchResults'
 
 import SearchList from '../SearchList'
+
+vi.mock('../../../utils/searchAdvancedConceptIds')
 
 const setup = (overrideMocks, overrideProps, overrideInitialEntries, bulkUpdateEnabled = true) => {
   vi.spyOn(getConfig, 'getApplicationConfig').mockImplementation(() => ({
@@ -765,6 +770,51 @@ describe('SearchPage component', () => {
       setup(null, {}, ['/asdf?keyword='])
 
       expect(await screen.findByText('404 page')).toBeInTheDocument()
+    })
+  })
+
+  describe('when an advancedQuery param is present for a collections search', () => {
+    test('renders AdvancedSearchResultsList instead of the standard results list', async () => {
+      searchAdvancedConceptIds.mockResolvedValue({
+        count: 0,
+        conceptIds: []
+      })
+
+      const user = userEvent.setup()
+      const toggleAdvancedSearchModal = vi.fn()
+
+      render(
+        <AuthContext.Provider value={{ tokenValue: 'test-token-value' }}>
+          <MemoryRouter initialEntries={['/collections?advancedQuery=short_name%20%3D%20%22ABC%22']}>
+            <MockedProvider mocks={[]}>
+              <CollectionSelectionContextProvider>
+                <Routes>
+                  <Route
+                    path="/:type"
+                    element={
+                      (
+                        <Suspense fallback="Loading...">
+                          <SearchList toggleAdvancedSearchModal={toggleAdvancedSearchModal} />
+                        </Suspense>
+                      )
+                    }
+                  />
+                </Routes>
+              </CollectionSelectionContextProvider>
+            </MockedProvider>
+          </MemoryRouter>
+        </AuthContext.Provider>
+      )
+
+      expect(await screen.findByText('short_name = "ABC"')).toBeInTheDocument()
+      expect(searchAdvancedConceptIds).toHaveBeenCalledWith('short_name = "ABC"', 'test-token-value', {
+        pageNum: 1,
+        pageSize: 25
+      })
+
+      await user.click(screen.getByRole('button', { name: /Edit/ }))
+
+      expect(toggleAdvancedSearchModal).toHaveBeenCalledWith(true)
     })
   })
 

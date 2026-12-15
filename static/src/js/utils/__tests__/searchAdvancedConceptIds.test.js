@@ -101,6 +101,26 @@ describe('when the query parses and CMR responds successfully', () => {
   })
 })
 
+describe('when CMR\'s ok response body is malformed', () => {
+  test('logs the error and returns null when the response body is not valid JSON', async () => {
+    global.fetch = vi.fn(() => Promise.resolve({
+      ok: true,
+      status: 200,
+      headers: new Headers({ 'cmr-hits': '1' }),
+      json: () => Promise.reject(new Error('not json'))
+    }))
+
+    const result = await searchAdvancedConceptIds('short_name = "ABC"', null, {
+      pageNum: 1,
+      pageSize: 25
+    })
+
+    expect(result).toBeNull()
+    expect(errorLogger).toHaveBeenCalledTimes(1)
+    expect(errorLogger).toHaveBeenCalledWith(expect.any(Error), 'searchAdvancedConceptIds: fetchCollectionSearch')
+  })
+})
+
 describe('when the query text does not parse', () => {
   test('throws instead of calling CMR', async () => {
     global.fetch = vi.fn()
