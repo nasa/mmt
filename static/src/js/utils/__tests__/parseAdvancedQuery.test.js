@@ -125,6 +125,15 @@ describe('parseAdvancedQuery', () => {
       })
     })
 
+    test('throws when a bare option subfield is given conflicting values', () => {
+      // Unlike a comparison leaf (short_name, long_name, ...), a bare option leaf carries no
+      // field value of its own to attach to a separate entry, so there's no "different entry"
+      // interpretation available here -- it's a genuine, unresolvable contradiction.
+      expect(() => parseAdvancedQuery(
+        'platform.pattern = true and platform.pattern = false'
+      )).toThrow(/Conflicting value for 'platform.pattern'/)
+    })
+
     test('does not merge across an or', () => {
       expect(parseAdvancedQuery(
         'platform.short_name = "A" or platform.short_name = "B"'
@@ -542,6 +551,14 @@ describe('parseAdvancedQuery', () => {
       })
     })
 
+    test('throws on conflicting values for the same corner, unlike a true nested-array field', () => {
+      // A collection has exactly one bounding_box, not an array of them, so (unlike
+      // platform/instrument) there's no "separate entry" to fall back to here.
+      expect(() => parseAdvancedQuery(
+        'bounding_box.west = -45 and bounding_box.west = -90'
+      )).toThrow(/Conflicting value for 'bounding_box.west'/)
+    })
+
     test('combines with other conditions via and', () => {
       expect(parseAdvancedQuery(
         'bounding_box = [-45, 15, 0, 25] and science_keywords.category = "EARTH SCIENCE"'
@@ -702,6 +719,16 @@ describe('parseAdvancedQuery', () => {
 
     test('throws when given a date-only string, since CMR requires a full timestamp', () => {
       expect(() => parseAdvancedQuery('updated_since = "2020-01-01"')).toThrow(/expects a full date-time/)
+    })
+
+    test('throws when given the pattern operator, since updated_since doesn\'t support it', () => {
+      expect(() => parseAdvancedQuery('updated_since ~= "2020-01-01T00:00:00Z"'))
+        .toThrow(/doesn't support pattern\/ignore_case options/)
+    })
+
+    test('throws when given a bracketed option, since updated_since doesn\'t support it', () => {
+      expect(() => parseAdvancedQuery('updated_since = "2020-01-01T00:00:00Z" [ignore_case=false]'))
+        .toThrow(/doesn't support pattern\/ignore_case options/)
     })
   })
 
