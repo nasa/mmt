@@ -11,6 +11,13 @@ import errorLogger from '../../../utils/errorLogger'
 vi.mock('../../CustomWidgetWrapper/CustomWidgetWrapper')
 vi.mock('../../../utils/errorLogger')
 
+// Removes the real 1000ms debounce so search-race tests can deterministically control
+// the order in which overlapping requests resolve, without relying on real timers.
+vi.mock('lodash-es', async () => ({
+  ...await vi.importActual('lodash-es'),
+  debounce: (fn) => fn
+}))
+
 const setup = (overrideProps = {}) => {
   const formContext = {
     focusField: '',
@@ -239,6 +246,49 @@ describe('CustomAsyncMultiSelectWidget', () => {
           'An error occurred while searching for users.'
         ])
       })
+    })
+  })
+
+  describe('when an older, slower search rejects after a newer search has already succeeded', () => {
+    test('ignores the stale failure', async () => {
+      let rejectFirstRequest
+      const firstRequestPromise = new Promise((resolve, reject) => {
+        rejectFirstRequest = reject
+      })
+
+      global.fetch
+        .mockImplementationOnce(() => firstRequestPromise)
+        // The newer, current search finds no results -- this is the scenario where
+        // the stale rejection's effect would actually be visible, since react-select
+        // only renders `noOptionsMessage` when there are zero options.
+        .mockImplementationOnce(() => Promise.resolve({
+          ok: true,
+          json: () => Promise.resolve([])
+        }))
+
+      const { user } = setup({
+        required: true
+      })
+
+      const select = screen.getByRole('combobox')
+      await user.click(select)
+
+      // Starts the first (stale) search
+      await user.type(select, 'tes', { delay: null })
+
+      // Starts a second, newer search which succeeds with no results
+      await user.type(select, 't', { delay: null })
+
+      await screen.findByText('Please enter 3 or more characters')
+
+      // The stale first request now rejects
+      rejectFirstRequest(new Error('Network error'))
+
+      // Give the rejection a chance to be (incorrectly) applied if the race isn't guarded
+      await new Promise((resolve) => { setTimeout(resolve, 0) })
+
+      expect(screen.queryByText('An error occurred while searching for users. Please try again.')).not.toBeInTheDocument()
+      expect(screen.getByText('Please enter 3 or more characters')).toBeInTheDocument()
     })
   })
 

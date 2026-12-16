@@ -72,6 +72,12 @@ const CustomAsyncMultiSelectWidget = ({
   // already satisfied.
   const [searchFailed, setSearchFailed] = useState(false)
 
+  // `loadOptions` is re-created on every render, so a slow, now-obsolete search's
+  // response can otherwise arrive after a newer search has already completed and
+  // incorrectly overwrite its (successful) failure state. This ref tracks which
+  // search is the current one so only its own outcome is applied.
+  const latestSearchIdRef = useRef(0)
+
   const selectOptions = []
   const {
     description
@@ -126,6 +132,9 @@ const CustomAsyncMultiSelectWidget = ({
       // Clear any previous failure as soon as a new search starts
       setSearchFailed(false)
 
+      const searchId = latestSearchIdRef.current + 1
+      latestSearchIdRef.current = searchId
+
       const { 'ui:search': searchOptions } = uiSchema
       const {
         endpoint,
@@ -160,7 +169,12 @@ const CustomAsyncMultiSelectWidget = ({
         .catch((error) => {
           errorLogger(error, 'CustomAsyncMultiSelectWidget: loadOptions', 'An error occurred while searching for users.')
 
-          setSearchFailed(true)
+          // Only the most recent search is allowed to report a failure -- an older,
+          // slower request rejecting after a newer one already succeeded should not
+          // overwrite that newer, correct state.
+          if (latestSearchIdRef.current === searchId) {
+            setSearchFailed(true)
+          }
 
           // Resolve the callback with no options so the dropdown doesn't hang indefinitely
           callback([])
