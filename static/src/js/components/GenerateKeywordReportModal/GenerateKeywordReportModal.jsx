@@ -28,10 +28,6 @@ const GenerateKeywordReportModal = ({
   } = useKmsConceptVersions({ enabled: show })
 
   useEffect(() => {
-    if (versionsError) setStatus(versionsError)
-  }, [versionsError])
-
-  useEffect(() => {
     if (!selectedVersion) {
       const draftOption = versions.find((option) => option.type === 'draft')
       if (draftOption) {
@@ -72,8 +68,15 @@ const GenerateKeywordReportModal = ({
   }
 
   const renderErrorStatus = () => {
-    if (status) {
-      return <div className="text-danger mt-2">{status}</div>
+    // `versionsError` and `status` follow independent lifecycles: `versionsError`
+    // clears itself as soon as a version reload succeeds, while `status` is only
+    // set/cleared by a report-generation attempt. Keeping them separate means a
+    // successful version reload doesn't leave a stale "failed to load" message
+    // displayed here.
+    const message = versionsError || status
+
+    if (message) {
+      return <div className="text-danger mt-2">{message}</div>
     }
 
     return null

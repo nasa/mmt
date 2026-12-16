@@ -198,7 +198,7 @@ describe('CustomAsyncMultiSelectWidget', () => {
 
       await user.type(select, 'test', { delay: null })
 
-      expect(await screen.findByText('Please enter 3 or more characters')).toBeInTheDocument()
+      expect(await screen.findByText('An error occurred while searching for users. Please try again.')).toBeInTheDocument()
 
       // `loadOptions` is re-created on every render and debounced independently each
       // time, so react-select's internal re-renders during typing can produce more
@@ -229,7 +229,7 @@ describe('CustomAsyncMultiSelectWidget', () => {
 
       await user.type(select, 'test', { delay: null })
 
-      expect(await screen.findByText('Please enter 3 or more characters')).toBeInTheDocument()
+      expect(await screen.findByText('An error occurred while searching for users. Please try again.')).toBeInTheDocument()
 
       expect(errorLogger.mock.calls.length).toBeGreaterThan(0)
       errorLogger.mock.calls.forEach((call) => {

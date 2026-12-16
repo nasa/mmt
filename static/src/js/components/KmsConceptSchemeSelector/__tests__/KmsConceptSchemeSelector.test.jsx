@@ -149,6 +149,49 @@ describe('KmsConceptSchemeSelector', () => {
     })
   })
 
+  describe('when an earlier, slower request rejects after a newer request has already succeeded', () => {
+    test('ignores the stale rejection and does not show an error banner', async () => {
+      let rejectFirstRequest
+      const firstRequestPromise = new Promise((resolve, reject) => {
+        rejectFirstRequest = reject
+      })
+
+      getKmsConceptSchemes.mockImplementationOnce(() => firstRequestPromise)
+
+      const { rerender } = render(
+        <KmsConceptSchemeSelector version={mockVersion} onSchemeSelect={mockOnSchemeSelect} />
+      )
+
+      // Simulate the version changing (a new object, same meaning) while the first
+      // request is still pending -- this is what triggers the effect to re-run.
+      const newVersion = { ...mockVersion }
+
+      const mockSchemes = [{
+        name: 'Scheme 1',
+        updateDate: '2023-01-01',
+        csvHeaders: ['header1', 'header2']
+      }]
+      getKmsConceptSchemes.mockResolvedValueOnce({ schemes: mockSchemes })
+
+      rerender(
+        <KmsConceptSchemeSelector version={newVersion} onSchemeSelect={mockOnSchemeSelect} />
+      )
+
+      await waitFor(() => {
+        expect(screen.queryByText('Loading schemes...')).not.toBeInTheDocument()
+      })
+
+      // Now let the stale, first request reject
+      rejectFirstRequest(new Error('Failed to fetch schemes'))
+
+      // Give the rejection a chance to be (incorrectly) applied if the race isn't guarded
+      await waitFor(() => {})
+
+      expect(screen.queryByText('Failed to load schemes. Please try again.')).not.toBeInTheDocument()
+      expect(errorLogger).not.toHaveBeenCalled()
+    })
+  })
+
   describe('when version is not provided', () => {
     test('should clear schemes and reset to loading state', async () => {
       const mockSchemes = [

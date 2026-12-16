@@ -1,4 +1,8 @@
-import React, { useEffect, useRef } from 'react'
+import React, {
+  useEffect,
+  useRef,
+  useState
+} from 'react'
 import AsyncSelect from 'react-select/async'
 import PropTypes from 'prop-types'
 import { debounce, startCase } from 'lodash-es'
@@ -63,6 +67,11 @@ const CustomAsyncMultiSelectWidget = ({
   const multiSelectScrollRef = useRef(null)
   const focusRef = useRef(null)
 
+  // Tracks whether the most recent search attempt failed, so the "no options" message
+  // can tell the user to retry instead of repeating the minimum-length prompt they've
+  // already satisfied.
+  const [searchFailed, setSearchFailed] = useState(false)
+
   const selectOptions = []
   const {
     description
@@ -114,6 +123,9 @@ const CustomAsyncMultiSelectWidget = ({
   // Loads the options from the search options endpoint. Uses `debounce` to avoid an API call for every keystroke
   const loadOptions = debounce((inputValue, callback) => {
     if (inputValue.length >= 3) {
+      // Clear any previous failure as soon as a new search starts
+      setSearchFailed(false)
+
       const { 'ui:search': searchOptions } = uiSchema
       const {
         endpoint,
@@ -148,6 +160,8 @@ const CustomAsyncMultiSelectWidget = ({
         .catch((error) => {
           errorLogger(error, 'CustomAsyncMultiSelectWidget: loadOptions', 'An error occurred while searching for users.')
 
+          setSearchFailed(true)
+
           // Resolve the callback with no options so the dropdown doesn't hang indefinitely
           callback([])
         })
@@ -181,7 +195,17 @@ const CustomAsyncMultiSelectWidget = ({
         }
         loadOptions={loadOptions}
         menuShouldScrollIntoView
-        noOptionsMessage={() => 'Please enter 3 or more characters'}
+        noOptionsMessage={
+          (data) => {
+            const { inputValue } = data
+
+            if (inputValue.length >= 3 && searchFailed) {
+              return 'An error occurred while searching for users. Please try again.'
+            }
+
+            return 'Please enter 3 or more characters'
+          }
+        }
         onBlur={handleBlur}
         onChange={handleChange}
         options={selectOptions}

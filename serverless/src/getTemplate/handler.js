@@ -100,6 +100,17 @@ const getTemplate = async (event) => {
       stack
     })
 
+    // The matched object can be deleted between the list and the subsequent
+    // GetObject call; S3 reports that specific race as `NoSuchKey`, which is a
+    // genuine "not found" the client should treat the same as the one above.
+    // Anything else (AccessDenied, a network failure, etc.) is a real system error.
+    if (name === 'NoSuchKey') {
+      return {
+        statusCode: 404,
+        headers: defaultResponseHeaders
+      }
+    }
+
     return {
       statusCode: 500,
       headers: defaultResponseHeaders

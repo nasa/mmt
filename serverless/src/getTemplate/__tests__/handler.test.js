@@ -118,6 +118,42 @@ describe('getTemplate', () => {
     })
   })
 
+  describe('when the matched object is deleted between the list and the get', () => {
+    test('returns a status code 404', async () => {
+      const listObjectsMock = vi.spyOn(s3ListObjects, 's3ListObjects').mockResolvedValue([{
+        Key: 'MMT_1/mock-id'
+      }])
+
+      const consoleMock = vi.spyOn(console, 'error').mockImplementation(() => {})
+
+      const notFoundError = new Error('The specified key does not exist.')
+      notFoundError.name = 'NoSuchKey'
+      s3ClientMock.on(GetObjectCommand).rejects(notFoundError)
+
+      const event = {
+        headers: {
+          Authorization: 'Bearer ABC-1'
+        },
+        pathParameters: {
+          id: 'mock-id'
+        }
+      }
+
+      const response = await getTemplate(event)
+
+      expect(response.statusCode).toBe(404)
+
+      expect(listObjectsMock).toHaveBeenCalledTimes(1)
+
+      expect(consoleMock).toHaveBeenCalledTimes(1)
+      expect(consoleMock).toHaveBeenCalledWith('getTemplate Error:', {
+        message: 'The specified key does not exist.',
+        name: 'NoSuchKey',
+        stack: notFoundError.stack
+      })
+    })
+  })
+
   describe('when you do not have authorization to get', () => {
     test('returns a status code 401', async () => {
       const listObjectsMock = vi.spyOn(s3ListObjects, 's3ListObjects').mockResolvedValue([{
