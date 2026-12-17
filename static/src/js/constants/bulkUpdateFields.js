@@ -5,7 +5,7 @@ import { GET_COLLECTIONS } from '@/js/operations/queries/getCollections'
  * https://cmr.earthdata.nasa.gov/ingest/site/docs/ingest/api.html#collection-bulk-update
  *
  * `findValue` only matches a field's flat (non-nested) properties -- `flatFindKeys` below
- * lists those per field, derived from the UMM-C v1.18.7 schema (only SCIENCE_KEYWORDS and
+ * lists those per field, derived from UMM-C schema (only SCIENCE_KEYWORDS and
  * PLATFORMS are confirmed against a live response; the rest are schema-derived but untested).
  *
  * `updateValueFields` mirrors the flat shape CMR's examples use for `updateValue`, plus one
