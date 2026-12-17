@@ -9,6 +9,7 @@ import { kmsGetConceptUpdatesReport } from '@/js/utils/kmsGetConceptUpdatesRepor
 import CustomModal from '@/js/components/CustomModal/CustomModal'
 import KmsConceptVersionSelector from '@/js/components/KmsConceptVersionSelector/KmsConceptVersionSelector'
 import useKmsConceptVersions from '@/js/hooks/useKmsConceptVersions'
+import errorLogger from '@/js/utils/errorLogger'
 
 const GenerateKeywordReportModal = ({
   show,
@@ -21,6 +22,7 @@ const GenerateKeywordReportModal = ({
   const [isLoading, setIsLoading] = useState(false) // State for spinner
   const [status, setStatus] = useState(null)
   const {
+    error: versionsError,
     isLoading: areVersionsLoading,
     versions
   } = useKmsConceptVersions({ enabled: show })
@@ -48,8 +50,9 @@ const GenerateKeywordReportModal = ({
         userId
       })
     } catch (error) {
-      setStatus('Error generating report.')
-      console.error('Error generating report:', error)
+      const userMessage = 'Error generating report.'
+      setStatus(userMessage)
+      errorLogger(error, 'GenerateKeywordReportModal: handleSubmit', userMessage)
     } finally {
       setIsLoading(false) // Hide spinner
     }
@@ -65,8 +68,15 @@ const GenerateKeywordReportModal = ({
   }
 
   const renderErrorStatus = () => {
-    if (status) {
-      return <div className="text-danger mt-2">{status}</div>
+    // `versionsError` and `status` follow independent lifecycles: `versionsError`
+    // clears itself as soon as a version reload succeeds, while `status` is only
+    // set/cleared by a report-generation attempt. Keeping them separate means a
+    // successful version reload doesn't leave a stale "failed to load" message
+    // displayed here.
+    const message = versionsError || status
+
+    if (message) {
+      return <div className="text-danger mt-2">{message}</div>
     }
 
     return null

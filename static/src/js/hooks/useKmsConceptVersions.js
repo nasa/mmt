@@ -5,6 +5,7 @@ import {
 } from 'react'
 
 import getKmsConceptVersions from '@/js/utils/getKmsConceptVersions'
+import errorLogger from '@/js/utils/errorLogger'
 
 const versionTypeLabels = {
   draft: 'DRAFT-NEXT RELEASE',
@@ -29,6 +30,7 @@ export const formatKmsConceptVersions = (versions) => versions
 const useKmsConceptVersions = ({ enabled = true } = {}) => {
   const [versions, setVersions] = useState([])
   const [isLoading, setIsLoading] = useState(true)
+  const [error, setError] = useState(null)
   const [reloadKey, setReloadKey] = useState(0)
 
   useEffect(() => {
@@ -38,8 +40,12 @@ const useKmsConceptVersions = ({ enabled = true } = {}) => {
       try {
         const result = await getKmsConceptVersions()
         if (isActive) setVersions(formatKmsConceptVersions(result.versions))
-      } catch (error) {
-        console.error('Error fetching versions:', error)
+      } catch (fetchError) {
+        if (isActive) {
+          const userMessage = 'Failed to load keyword versions. Please try again.'
+          setError(userMessage)
+          errorLogger(fetchError, 'useKmsConceptVersions: fetchVersions', userMessage)
+        }
       } finally {
         if (isActive) setIsLoading(false)
       }
@@ -47,6 +53,7 @@ const useKmsConceptVersions = ({ enabled = true } = {}) => {
 
     if (enabled) {
       setIsLoading(true)
+      setError(null)
       fetchVersions()
     }
 
@@ -62,6 +69,7 @@ const useKmsConceptVersions = ({ enabled = true } = {}) => {
   }, [])
 
   return {
+    error,
     isLoading,
     refresh,
     versions

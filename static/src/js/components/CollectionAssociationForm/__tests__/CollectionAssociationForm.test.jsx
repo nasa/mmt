@@ -186,7 +186,11 @@ describe('CollectionAssociationForm component', () => {
       await user.click(searchForCollections)
 
       expect(errorLogger).toHaveBeenCalledTimes(1)
-      expect(errorLogger).toHaveBeenCalledWith('Unable to get Collections', 'Collection Association: getCollections Query')
+      expect(errorLogger).toHaveBeenCalledWith(
+        expect.any(Error),
+        'CollectionAssociationForm: getCollections',
+        'Error searching for collections'
+      )
     })
 
     test('when there is an error to get the concept', async () => {
@@ -207,7 +211,11 @@ describe('CollectionAssociationForm component', () => {
       await user.click(searchForCollections)
 
       expect(errorLogger).toHaveBeenCalledTimes(2)
-      expect(errorLogger).toHaveBeenCalledWith('Unable to get Collections', 'Collection Association: getCollections Query')
+      expect(errorLogger).toHaveBeenCalledWith(
+        expect.any(Error),
+        'CollectionAssociationForm: getConcept',
+        'Error retrieving the current record'
+      )
     })
 
     test('when there are no collections found', async () => {
@@ -431,7 +439,11 @@ describe('CollectionAssociationForm component', () => {
       await user.click(createSelectedAssociationButton)
 
       expect(errorLogger).toHaveBeenCalledTimes(1)
-      expect(errorLogger).toHaveBeenCalledWith('Unable to create association', 'Collection Association Form: createAssociationForm')
+      expect(errorLogger).toHaveBeenCalledWith(
+        expect.any(Error),
+        'CollectionAssociationForm: createAssociationMutation',
+        'Error creating association'
+      )
     })
   })
 

@@ -123,8 +123,15 @@ const CollectionAssociationForm = () => {
     onCompleted: () => {
       setCollectionSearchResult(collectionData.collections)
     },
-    onError: () => {
-      errorLogger('Unable to get Collections', 'Collection Association: getCollections Query')
+    onError: (searchError) => {
+      const userMessage = 'Error searching for collections'
+
+      addNotification({
+        message: userMessage,
+        variant: 'danger'
+      })
+
+      errorLogger(searchError, 'CollectionAssociationForm: getCollections', userMessage)
       setCollectionSearchResult(null)
     }
   })
@@ -139,8 +146,15 @@ const CollectionAssociationForm = () => {
   ] = useLazyQuery(conceptTypeQueries[derivedConceptType], {
     fetchPolicy: 'network-only',
 
-    onError: () => {
-      errorLogger('Unable to get previous record', 'Collection Association: getConcept Query')
+    onError: (conceptError) => {
+      const userMessage = 'Error retrieving the current record'
+
+      addNotification({
+        message: userMessage,
+        variant: 'danger'
+      })
+
+      errorLogger(conceptError, 'CollectionAssociationForm: getConcept', userMessage)
     }
   })
 
@@ -247,13 +261,17 @@ const CollectionAssociationForm = () => {
           variant: 'success'
         })
       },
-      onError: () => {
+      onError: (associationError) => {
         setIsAssociatingCollections(false)
-        errorLogger('Unable to create association', 'Collection Association Form: createAssociationForm')
+
+        const userMessage = 'Error creating association'
+
         addNotification({
-          message: 'Error updating association',
+          message: userMessage,
           variant: 'danger'
         })
+
+        errorLogger(associationError, 'CollectionAssociationForm: createAssociationMutation', userMessage)
       }
     })
   }

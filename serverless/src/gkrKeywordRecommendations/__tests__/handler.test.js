@@ -8,6 +8,7 @@ describe('gkrKeywordRecommendations', () => {
 
     global.fetch = vi.fn(() => Promise.resolve({
       headers: defaultResponseHeaders,
+      ok: true,
       json: () => Promise.resolve(gkrResponse)
     }))
 
@@ -27,7 +28,7 @@ describe('gkrKeywordRecommendations', () => {
   })
 
   test('responds correctly on error', async () => {
-    global.fetch = vi.fn(() => Promise.reject(new Error('GKR is down')))
+    global.fetch = vi.fn(() => Promise.reject(new Error('sensitive exception')))
 
     const consoleMock = vi.spyOn(console, 'error').mockImplementation(() => vi.fn())
 
@@ -39,12 +40,27 @@ describe('gkrKeywordRecommendations', () => {
     } = response
     expect(statusCode).toEqual(500)
     expect(JSON.parse(await response.body)).toEqual({
-      error: 'Error: GKR is down'
+      error: 'Unable to retrieve keyword recommendations'
     })
 
     expect(consoleMock).toBeCalledTimes(1)
-    expect(consoleMock).toBeCalledWith('Error retrieving gkr recommended keywords, request={"description":"cloud cover and the ozone"} error=Error: GKR is down')
+    expect(consoleMock).toBeCalledWith(`Error retrieving gkr recommended keywords, request=${JSON.stringify(body)} error=Error: sensitive exception`)
 
     expect(response.statusCode).toBe(500)
+  })
+
+  test('does not forward an upstream error response as a success', async () => {
+    global.fetch = vi.fn(() => Promise.resolve({
+      ok: false,
+      status: 503,
+      json: () => Promise.resolve({ error: 'sensitive upstream details' })
+    }))
+
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+
+    const response = await gkrKeywordRecommendations({ body: '{}' })
+
+    expect(response.statusCode).toBe(502)
+    expect(JSON.parse(response.body)).toEqual({ error: 'Unable to retrieve keyword recommendations' })
   })
 })

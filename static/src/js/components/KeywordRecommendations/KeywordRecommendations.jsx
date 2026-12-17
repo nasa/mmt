@@ -3,6 +3,7 @@ import React, {
   useRef,
   useState
 } from 'react'
+import Alert from 'react-bootstrap/Alert'
 import Badge from 'react-bootstrap/Badge'
 import ListGroup from 'react-bootstrap/ListGroup'
 import { cloneDeep, uniqBy } from 'lodash-es'
@@ -14,6 +15,7 @@ import {
 } from 'react-icons/fa'
 
 import useAppContext from '@/js/hooks/useAppContext'
+import keywordRecommendationErrorMessages from '@/js/constants/keywordRecommendationErrorMessages'
 
 import errorLogger from '@/js/utils/errorLogger'
 import getKeywordRecommendations from '@/js/utils/getKeywordRecommendations'
@@ -39,6 +41,7 @@ const KeywordRecommendations = ({ formData, onChange }) => {
   const [draftKeywords, setDraftKeywords] = useState([])
   const [requestId, setRequestId] = useState(null)
   const [isLoading, setLoading] = useState(false)
+  const [recommendationsFailed, setRecommendationsFailed] = useState(false)
 
   const stateRef = useRef({})
 
@@ -225,7 +228,7 @@ const KeywordRecommendations = ({ formData, onChange }) => {
   /**
    * Report GKR feedback.   Sends a list of new, accepted, and rejected keywords.
    */
-  const reportFeedback = () => {
+  const reportFeedback = async () => {
     // eslint-disable-next-line no-shadow
     const { requestId, draftKeywords, recommendations } = stateRef.current
     if (requestId) {
@@ -241,11 +244,15 @@ const KeywordRecommendations = ({ formData, onChange }) => {
         return !isInRecommendedKeywordList(recommendations, delimitedKeyword)
       })
 
-      sendKeywordRecommendationsFeedback(
-        requestId,
-        recommendationObj,
-        newKeywords.map((draftKeyword) => (draftKeyword.keyword))
-      )
+      try {
+        await sendKeywordRecommendationsFeedback(
+          requestId,
+          recommendationObj,
+          newKeywords.map((draftKeyword) => (draftKeyword.keyword))
+        )
+      } catch (error) {
+        errorLogger(error, 'KeywordRecommendations: reportFeedback')
+      }
     }
   }
 
@@ -267,7 +274,8 @@ const KeywordRecommendations = ({ formData, onChange }) => {
       setLoading(true)
       fetchKeywords()
         .catch((error) => {
-          errorLogger('error fetching keywords from GKR', error.message)
+          errorLogger(error, 'KeywordRecommendations: fetchKeywords')
+          setRecommendationsFailed(true)
           setLoading(false)
         })
     }
@@ -302,6 +310,11 @@ const KeywordRecommendations = ({ formData, onChange }) => {
       <div>
         {requestId && (instructions)}
       </div>
+      {
+        recommendationsFailed && (
+          <Alert variant="danger">{keywordRecommendationErrorMessages.load}</Alert>
+        )
+      }
       <div>
         <ListGroup variant="flush">
           {

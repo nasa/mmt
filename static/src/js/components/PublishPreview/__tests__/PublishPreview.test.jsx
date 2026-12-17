@@ -1241,6 +1241,18 @@ describe('PublishPreview', () => {
     })
 
     describe('when staging the concept results in an error', () => {
+      test('shows approved permission guidance', async () => {
+        const message = 'Could not stage this record. You do not have access to this provider. Contact your provider administrator or contact support.'
+        stageConceptForProduction.mockRejectedValue(new Error(message))
+
+        const { user } = collectionSetup()
+        await user.click(await screen.findByText(/More Actions/))
+        await user.click(screen.getByRole('button', { name: 'Stage to UAT' }))
+        await user.click(screen.getByRole('button', { name: 'Yes' }))
+
+        expect(await screen.findByText(message)).toBeInTheDocument()
+      })
+
       test('shows an error message and calls errorLogger', async () => {
         stageConceptForProduction.mockRejectedValue(new Error('An error occurred'))
 
@@ -1255,7 +1267,8 @@ describe('PublishPreview', () => {
         const yesButton = screen.getByRole('button', { name: 'Yes' })
         await user.click(yesButton)
 
-        expect(await screen.findByText('An error occurred')).toBeInTheDocument()
+        expect(await screen.findByText('MMT could not confirm whether this record was staged. Contact support before trying again.')).toBeInTheDocument()
+        expect(screen.queryByText('An error occurred')).not.toBeInTheDocument()
         expect(errorLogger).toHaveBeenCalledWith(new Error('An error occurred'), 'PublishPreview: stageConceptForProduction')
 
         const closeButton = screen.getByRole('button', { name: 'Close' })

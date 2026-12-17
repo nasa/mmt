@@ -78,10 +78,15 @@ const createStagedConcept = async (event) => {
       })
     }
   } catch (error) {
-    console.log('createStagedConcept Error:', error)
+    console.error('createStagedConcept Error:', {
+      message: error.message,
+      name: error.name,
+      stack: error.stack
+    })
 
+    // PutObject failures are never "not found" -- this is a write, not a read.
     return {
-      statusCode: 404,
+      statusCode: 500,
       headers: defaultResponseHeaders
     }
   }

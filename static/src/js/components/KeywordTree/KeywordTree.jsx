@@ -21,6 +21,7 @@ import {
   KeywordTreePlaceHolder
 } from '@/js/components/KeywordTreePlaceHolder/KeywordTreePlaceHolder'
 import { castArray } from 'lodash-es'
+import errorLogger from '@/js/utils/errorLogger'
 
 /**
  * KeywordTree Component
@@ -108,9 +109,10 @@ const KeywordTreeComponent = forwardRef(({
         ))
         setTreeData(kmsTree)
       } catch (error) {
-        console.error('Error fetching keyword tree:', error)
+        const userMessage = 'Failed to load the tree. Please try again.'
         setTreeData(null)
-        setTreeMessage('Failed to load the tree. Please try again.')
+        setTreeMessage(userMessage)
+        errorLogger(error, 'KeywordTree: refreshTree', userMessage)
       } finally {
         setIsTreeLoading(false)
       }

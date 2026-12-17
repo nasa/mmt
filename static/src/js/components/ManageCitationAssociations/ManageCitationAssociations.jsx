@@ -71,13 +71,15 @@ const ManageCitationAssociations = () => {
 
       setCitationConceptIds([])
     },
-    onError: () => {
+    onError: (deleteError) => {
+      const userMessage = 'Error disassociating citation'
+
       addNotification({
-        message: 'Error disassociating citation',
+        message: userMessage,
         variant: 'danger'
       })
 
-      errorLogger(`Unable to disassociate citation record for ${conceptId}`, 'Manage Citation Association: deleteAssociation Mutation')
+      errorLogger(deleteError, 'ManageCitationAssociations: deleteAssociationMutation', `${userMessage} record for ${conceptId}`)
     }
   })
 

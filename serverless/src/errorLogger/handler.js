@@ -10,11 +10,13 @@ const errorLogger = async (event) => {
   const {
     message,
     stack,
+    cause,
+    userMessage,
     location,
     action
   } = JSON.parse(body)
 
-  console.error('Error reported', `Action: ${action} - Message: ${message} - Location: ${location} - Stack: ${JSON.stringify(stack)}`)
+  console.error('Error reported', `Action: ${action} - Message: ${message} - User Message: ${userMessage} - Location: ${location} - Cause: ${JSON.stringify(cause)} - Stack: ${JSON.stringify(stack)}`)
 
   return {
     statusCode: 200,

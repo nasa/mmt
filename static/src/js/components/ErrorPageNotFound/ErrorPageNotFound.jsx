@@ -11,7 +11,7 @@ import './ErrorPageNotFound.scss'
 const ErrorPageNotFound = () => {
   const guid = uuidv4()
 
-  errorLogger(`404 Not Found see ${guid}`, 'user attempted to access a page that does not exist')
+  errorLogger(new Error(`404 Not Found: ${guid}`), 'ErrorPageNotFound', 'The page you were looking for does not exist.')
 
   return (
     <div

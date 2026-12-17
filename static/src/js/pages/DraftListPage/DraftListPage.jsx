@@ -84,14 +84,16 @@ const DraftListPageHeader = () => {
         })
       },
       onError: (ingestError) => {
+        const userMessage = 'Error uploading draft'
+
         // Add an error notification
         addNotification({
-          message: 'Error uploading draft',
+          message: userMessage,
           variant: 'danger'
         })
 
         // Send the error to the errorLogger
-        errorLogger(ingestError, 'MetadataForm: ingestDraftMutation')
+        errorLogger(ingestError, 'DraftListPage: ingestDraftMutation', userMessage)
       }
     })
 

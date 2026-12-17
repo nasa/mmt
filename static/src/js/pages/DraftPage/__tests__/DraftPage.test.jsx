@@ -472,7 +472,11 @@ describe('DraftPage', () => {
         expect(navigateSpy).toHaveBeenCalledTimes(0)
 
         expect(errorLogger).toHaveBeenCalledTimes(1)
-        expect(errorLogger).toHaveBeenCalledWith('An error occurred', 'PublishMutation: publishMutation')
+        expect(errorLogger).toHaveBeenCalledWith(
+          expect.any(Error),
+          'DraftPage: publishMutation',
+          'An error occurred'
+        )
       })
 
       test('calls the publish mutation and navigates to the concept page', async () => {
@@ -689,7 +693,56 @@ describe('DraftPage', () => {
         expect(navigateSpy).toHaveBeenCalledTimes(0)
 
         expect(errorLogger).toHaveBeenCalledTimes(1)
-        expect(errorLogger).toHaveBeenCalledWith('Error creating template', 'DraftPreview: handleTemplate')
+        expect(errorLogger).toHaveBeenCalledWith(
+          expect.any(Error),
+          'DraftPage: handleTemplate',
+          'Error creating template'
+        )
+      })
+    })
+
+    describe('when click on save as template throws an error', () => {
+      test('calls addNotification and errorLogger with the real error', async () => {
+        const navigateSpy = vi.fn()
+        vi.spyOn(router, 'useNavigate').mockImplementation(() => navigateSpy)
+        const templateError = new Error('Unexpected end of JSON input')
+        createTemplate.mockImplementation(() => { throw templateError })
+
+        const { user } = setup({
+          overrideMocks: [
+            {
+              request: {
+                query: conceptTypeDraftQueries.Collection,
+                variables: {
+                  params: {
+                    conceptId: 'CD1200000-MMT',
+                    conceptType: 'Collection'
+                  }
+                }
+              },
+              result: {
+                data: {
+                  draft: collectionDraft
+                }
+              }
+            }
+          ],
+          pageUrl: '/drafts/collections/CD1200000-MMT',
+          path: 'drafts/collections'
+
+        })
+
+        const button = await screen.findByRole('button', { name: /Save as Template/ })
+        await user.click(button)
+
+        expect(navigateSpy).toHaveBeenCalledTimes(0)
+
+        expect(errorLogger).toHaveBeenCalledTimes(1)
+        expect(errorLogger).toHaveBeenCalledWith(
+          templateError,
+          'DraftPage: handleTemplate',
+          'Error creating template'
+        )
       })
     })
   })

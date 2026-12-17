@@ -17,7 +17,9 @@ const deleteStagedConcept = async (token, conceptType, recordId) => {
   })
 
   if (!response.ok) {
-    throw new Error('Failed to delete staged metadata')
+    // DeleteStagedConcept is backed by an idempotent S3 delete, so the server
+    // never returns a "not found" here -- any non-ok status is a real system error.
+    throw new Error('An error occurred while deleting the staged metadata.')
   }
 }
 

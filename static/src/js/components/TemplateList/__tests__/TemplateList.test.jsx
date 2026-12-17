@@ -208,7 +208,11 @@ describe('TemplateList', () => {
           await user.click(yesButton)
 
           expect(errorLogger).toHaveBeenCalledTimes(1)
-          expect(errorLogger).toHaveBeenCalledWith('Error deleting template', 'TemplateList: deleteTemplate')
+          expect(errorLogger).toHaveBeenCalledWith(
+            expect.any(Error),
+            'TemplateList: deleteTemplate',
+            'Error deleting template'
+          )
         })
       })
 

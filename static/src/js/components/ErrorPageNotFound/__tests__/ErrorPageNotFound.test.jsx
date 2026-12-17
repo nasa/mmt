@@ -7,6 +7,7 @@ import { render, screen } from '@testing-library/react'
 import React from 'react'
 
 import AuthContext from '@/js/context/AuthContext'
+import errorLogger from '@/js/utils/errorLogger'
 
 import ErrorPageNotFound from '../ErrorPageNotFound'
 
@@ -47,6 +48,13 @@ describe('ErrorPageNotFound', () => {
 
       expect(screen.getByText('Sorry! The page you were looking for does not exist.')).toBeInTheDocument()
       expect(screen.getByText('mock-uuid')).toBeInTheDocument()
+
+      expect(errorLogger).toHaveBeenCalledTimes(1)
+      expect(errorLogger).toHaveBeenCalledWith(
+        expect.any(Error),
+        'ErrorPageNotFound',
+        'The page you were looking for does not exist.'
+      )
     })
   })
 })

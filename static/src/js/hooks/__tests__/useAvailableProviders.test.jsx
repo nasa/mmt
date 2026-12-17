@@ -145,8 +145,8 @@ describe('useAvailableProviders', () => {
     })
 
     expect(errorLogger).toHaveBeenCalledWith(
-      'Failed fetching available providers',
-      new ApolloError({ errorMessage: 'An error occurred in useAvailableProviders.' })
+      new ApolloError({ errorMessage: 'An error occurred in useAvailableProviders.' }),
+      'useAvailableProviders: getAvailableProviders'
     )
   })
 })

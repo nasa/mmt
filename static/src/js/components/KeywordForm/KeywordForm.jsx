@@ -15,6 +15,7 @@ import keywordSchema from '@/js/schemas/umm/keywordSchema'
 
 import { convertFormDataToRdf } from '@/js/utils/convertFormDataToRdf'
 import { createUpdateKmsConcept } from '@/js/utils/createUpdateKmsConcept'
+import errorLogger from '@/js/utils/errorLogger'
 import KmsConceptSelectionWidget from '../KmsConceptSelectionWidget/KmsConceptSelectionWidget'
 
 import './KeywordForm.scss'
@@ -81,6 +82,7 @@ const KeywordForm = ({
       onSave(formData.KeywordUUID)
     } catch (error) {
       setSavingError(error.message)
+      errorLogger(error, 'KeywordForm: handleFinalSubmit', error.message)
     } finally {
       setIsSaving(false)
     }

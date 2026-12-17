@@ -67,10 +67,24 @@ const getStagedConcept = async (event) => {
       headers: defaultResponseHeaders
     }
   } catch (error) {
-    console.log('getStagedConcept Error:', error)
+    console.error('getStagedConcept Error:', {
+      message: error.message,
+      name: error.name,
+      stack: error.stack
+    })
+
+    // S3 only reports a missing key as `NoSuchKey` -- anything else (AccessDenied, a
+    // network failure, a corrupt stored body, etc.) is a real system error, not a
+    // missing record, and should not be reported to the client as "not found".
+    if (error.name === 'NoSuchKey') {
+      return {
+        statusCode: 404,
+        headers: defaultResponseHeaders
+      }
+    }
 
     return {
-      statusCode: 404,
+      statusCode: 500,
       headers: defaultResponseHeaders
     }
   }

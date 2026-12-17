@@ -40,12 +40,18 @@ const getEdlUsers = async (event) => {
       headers: defaultResponseHeaders
     }
   } catch (error) {
-    console.log('getEdlUsers Error:', error)
+    const { message, name, stack } = error
+
+    console.error('getEdlUsers Error:', {
+      message,
+      name,
+      stack
+    })
 
     clientToken = null
 
     return {
-      statusCode: 404,
+      statusCode: 500,
       headers: defaultResponseHeaders
     }
   }

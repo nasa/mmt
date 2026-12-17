@@ -36,15 +36,16 @@ describe('getEdlUsers', () => {
     })
   })
 
-  describe('when the object is not found', () => {
-    test('returns a status code 404', async () => {
+  describe('when calling EDL fails', () => {
+    test('returns a status code 500', async () => {
       fetchEdlClientToken.mockImplementation(() => 'mock-token')
       vi.spyOn(getConfig, 'getEdlConfig').mockReturnValue({ host: 'https://example.com' })
       vi.spyOn(getConfig, 'getApplicationConfig').mockReturnValue({ defaultResponseHeaders: {} })
 
-      fetch.mockImplementationOnce(() => Promise.reject(new Error('Error calling EDL')))
+      const edlError = new Error('Error calling EDL')
+      global.fetch = vi.fn(() => Promise.reject(edlError))
 
-      const consoleMock = vi.spyOn(console, 'log').mockImplementation(() => {})
+      const consoleMock = vi.spyOn(console, 'error').mockImplementation(() => {})
 
       const event = {
         queryStringParameters: {
@@ -54,10 +55,14 @@ describe('getEdlUsers', () => {
 
       const response = await getEdlUsers(event)
 
-      expect(response.statusCode).toBe(404)
+      expect(response.statusCode).toBe(500)
 
       expect(consoleMock).toHaveBeenCalledTimes(1)
-      expect(consoleMock).toHaveBeenCalledWith('getEdlUsers Error:', expect.any(Object))
+      expect(consoleMock).toHaveBeenCalledWith('getEdlUsers Error:', {
+        message: 'Error calling EDL',
+        name: 'Error',
+        stack: edlError.stack
+      })
     })
   })
 })
