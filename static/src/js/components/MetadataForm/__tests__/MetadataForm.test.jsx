@@ -56,30 +56,34 @@ import { GET_AVAILABLE_PROVIDERS } from '@/js/operations/queries/getAvailablePro
 import { INGEST_DRAFT } from '@/js/operations/mutations/ingestDraft'
 import { PUBLISH_DRAFT } from '@/js/operations/mutations/publishDraft'
 
+import usePublishMutation from '@/js/hooks/usePublishMutation'
+
 import MetadataForm from '../MetadataForm'
 
+const defaultUsePublishMutationImpl = () => {
+  const [publishDraft, setPublishDraft] = React.useState(null)
+  const [error] = React.useState(null)
+
+  const publishMutation = vi.fn(() => new Promise((resolve) => {
+    setTimeout(() => {
+      setPublishDraft({
+        conceptId: 'T1000000-MMT',
+        revisionId: '1'
+      })
+
+      resolve()
+    }, 100)
+  }))
+
+  return {
+    publishMutation,
+    publishDraft,
+    error
+  }
+}
+
 vi.mock('@/js/hooks/usePublishMutation', () => ({
-  default: vi.fn(() => {
-    const [publishDraft, setPublishDraft] = React.useState(null)
-    const [error] = React.useState(null)
-
-    const publishMutation = vi.fn(() => new Promise((resolve) => {
-      setTimeout(() => {
-        setPublishDraft({
-          conceptId: 'T1000000-MMT',
-          revisionId: '1'
-        })
-
-        resolve()
-      }, 100)
-    }))
-
-    return {
-      publishMutation,
-      publishDraft,
-      error
-    }
-  })
+  default: vi.fn()
 }))
 
 vi.mock('@rjsf/core', () => ({
@@ -425,6 +429,10 @@ const setup = ({
 }
 
 describe('MetadataForm', () => {
+  beforeEach(() => {
+    usePublishMutation.mockImplementation(defaultUsePublishMutationImpl)
+  })
+
   describe('when the concept type is a Tool draft', () => {
     describe('when on the related-urls form', () => {
       test('renders a Form component', async () => {
@@ -1367,6 +1375,37 @@ describe('MetadataForm', () => {
         }, { timeout: 5000 })
 
         expect(navigateSpy).toHaveBeenCalledWith('/tools/T1000000-MMT')
+      })
+    })
+
+    describe('when the publish mutation returns an error', () => {
+      test('calls errorLogger with the real error', async () => {
+        const publishDraftError = new Error('Publish error 1,Publish error 2')
+
+        usePublishMutation.mockImplementation(() => {
+          const [publishDraft] = React.useState(null)
+          const [error] = React.useState(publishDraftError)
+
+          const publishMutation = vi.fn()
+
+          return {
+            publishMutation,
+            publishDraft,
+            error
+          }
+        })
+
+        setup({})
+
+        await waitFor(() => {
+          expect(errorLogger).toHaveBeenCalledTimes(1)
+        })
+
+        expect(errorLogger).toHaveBeenCalledWith(
+          publishDraftError,
+          'MetadataForm: publishMutation',
+          'Publish error 1,Publish error 2'
+        )
       })
     })
 

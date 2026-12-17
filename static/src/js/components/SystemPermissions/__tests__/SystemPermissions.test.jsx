@@ -358,6 +358,161 @@ describe('SystemPermissions', () => {
     })
   })
 
+  describe('when updating permissions for a target that already has an Acl in CMR', () => {
+    describe('when the mutation fails', () => {
+      test('fails to update the Acl in CMR', async () => {
+        const { addNotificationMock, user } = setup({
+          additionalMocks: [{
+            request: {
+              query: UPDATE_ACL,
+              variables: {
+                conceptId: 'ACL1200000002-CMR',
+                groupPermissions: [{
+                  permissions: [],
+                  group_id: '3a07720d-2ac4-4ea5-a0fb-a32dd7c7435f'
+                },
+                {
+                  permissions: [
+                    'read'
+                  ],
+                  group_id: '1234-abcd-5678-efgh'
+                }],
+                systemIdentity: {
+                  target: 'INGEST_MANAGEMENT_ACL'
+                }
+              }
+            },
+            result: {
+              data: null,
+              errors: [{
+                message: 'An error occurred updating an Acl.',
+                locations: [{
+                  line: 2,
+                  column: 3
+                }],
+                paths: ['acls']
+              }]
+            }
+          }, {
+            request: {
+              query: GET_SYSTEM_IDENTITY_PERMISSIONS,
+              variables: {
+                params: {
+                  identityType: 'system',
+                  limit: 50
+                }
+              }
+            },
+            result: {
+              data: {
+                acls: {
+                  count: 0,
+                  cursor: null,
+                  items: []
+                }
+              }
+            }
+          }]
+        })
+
+        const updateIngestManagementAclCheckbox = await screen.findByRole('checkbox', {
+          name: 'update ingest_management_acl',
+          checked: true
+        })
+
+        await user.click(updateIngestManagementAclCheckbox)
+
+        const submitButton = screen.getByRole('button', { name: 'Submit' })
+
+        await user.click(submitButton)
+
+        expect(addNotificationMock).toHaveBeenCalledTimes(1)
+        expect(addNotificationMock).toHaveBeenCalledWith({
+          message: 'Failed to update system permissions.',
+          variant: 'danger'
+        })
+
+        expect(errorLogger).toHaveBeenCalledTimes(1)
+        expect(errorLogger).toHaveBeenCalledWith(
+          new ApolloError({ errorMessage: 'An error occurred updating an Acl.' }),
+          'SystemPermissions: updateAclMutation',
+          'Failed to update system permissions.'
+        )
+      })
+    })
+  })
+
+  describe('when removing the last group from an Acl in CMR', () => {
+    describe('when the mutation fails', () => {
+      test('fails to delete the Acl in CMR', async () => {
+        const { addNotificationMock, user } = setup({
+          additionalMocks: [{
+            request: {
+              query: DELETE_ACL,
+              variables: {
+                conceptId: 'ACL1200000001-CMR'
+              }
+            },
+            result: {
+              data: null,
+              errors: [{
+                message: 'An error occurred updating an Acl.',
+                locations: [{
+                  line: 2,
+                  column: 3
+                }],
+                paths: ['acls']
+              }]
+            }
+          }, {
+            request: {
+              query: GET_SYSTEM_IDENTITY_PERMISSIONS,
+              variables: {
+                params: {
+                  identityType: 'system',
+                  limit: 50
+                }
+              }
+            },
+            result: {
+              data: {
+                acls: {
+                  count: 0,
+                  cursor: null,
+                  items: []
+                }
+              }
+            }
+          }]
+        })
+
+        const readDashboardAdminAclCheckbox = await screen.findByRole('checkbox', {
+          name: 'read dashboard_admin',
+          checked: true
+        })
+
+        await user.click(readDashboardAdminAclCheckbox)
+
+        const submitButton = screen.getByRole('button', { name: 'Submit' })
+
+        await user.click(submitButton)
+
+        expect(addNotificationMock).toHaveBeenCalledTimes(1)
+        expect(addNotificationMock).toHaveBeenCalledWith({
+          message: 'Failed to update system permissions.',
+          variant: 'danger'
+        })
+
+        expect(errorLogger).toHaveBeenCalledTimes(1)
+        expect(errorLogger).toHaveBeenCalledWith(
+          new ApolloError({ errorMessage: 'An error occurred updating an Acl.' }),
+          'SystemPermissions: deleteAclMutation',
+          'Failed to delete system permissions.'
+        )
+      })
+    })
+  })
+
   describe('when adding permissions for a target that does not already have an Acl in CMR', () => {
     test('creates a new Acl in CMR', async () => {
       const { addNotificationMock, user } = setup({

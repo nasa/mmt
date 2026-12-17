@@ -399,6 +399,172 @@ describe('ProviderPermissions', () => {
     })
   })
 
+  describe('when updating permissions for a target that already has an Acl in CMR', () => {
+    describe('when the mutation fails', () => {
+      test('fails to update the Acl in CMR', async () => {
+        const { addNotificationMock, user } = setup({
+          additionalMocks: [{
+            request: {
+              query: UPDATE_ACL,
+              variables: {
+                conceptId: 'ACL1200000002-CMR',
+                groupPermissions: [{
+                  permissions: [],
+                  group_id: '3a07720d-2ac4-4ea5-a0fb-a32dd7c7435f'
+                }, {
+                  permissions: [
+                    'create',
+                    'delete'
+                  ],
+                  group_id: '1234-abcd-5678-efgh'
+                }],
+                providerIdentity: {
+                  target: 'AUTHENTICATOR_DEFINITION',
+                  provider_id: 'MMT_2'
+                }
+              }
+            },
+            result: {
+              data: null,
+              errors: [{
+                message: 'An error occurred updating an Acl.',
+                locations: [{
+                  line: 2,
+                  column: 3
+                }],
+                paths: ['acls']
+              }]
+            }
+          }, {
+            request: {
+              query: GET_PROVIDER_IDENTITY_PERMISSIONS,
+              variables: {
+                params: {
+                  identityType: 'provider',
+                  limit: 50,
+                  provider: 'MMT_2'
+                }
+              }
+            },
+            result: {
+              data: {
+                acls: {
+                  items: []
+                }
+              }
+            }
+          }]
+        })
+
+        const selectInput = await screen.findByRole('combobox')
+        await user.click(selectInput)
+
+        const option1 = screen.getByRole('option', { name: 'MMT_2' })
+        await user.click(option1)
+
+        const deleteAuthenticationDefinitionCheckbox = await screen.findByRole('checkbox', {
+          name: 'delete authenticator_definition',
+          checked: false
+        })
+
+        await user.click(deleteAuthenticationDefinitionCheckbox)
+
+        const submitButton = screen.getByRole('button', { name: 'Submit' })
+
+        await user.click(submitButton)
+
+        expect(addNotificationMock).toHaveBeenCalledTimes(1)
+        expect(addNotificationMock).toHaveBeenCalledWith({
+          message: 'Failed to update provider permissions.',
+          variant: 'danger'
+        })
+
+        expect(errorLogger).toHaveBeenCalledTimes(1)
+        expect(errorLogger).toHaveBeenCalledWith(
+          new ApolloError({ errorMessage: 'An error occurred updating an Acl.' }),
+          'ProviderPermissions: updateAclMutation',
+          'Failed to update provider permissions.'
+        )
+      })
+    })
+  })
+
+  describe('when removing the last group from an Acl in CMR', () => {
+    describe('when the mutation fails', () => {
+      test('fails to delete the Acl in CMR', async () => {
+        const { addNotificationMock, user } = setup({
+          additionalMocks: [{
+            request: {
+              query: DELETE_ACL,
+              variables: {
+                conceptId: 'ACL1200000001-CMR'
+              }
+            },
+            result: {
+              data: null,
+              errors: [{
+                message: 'An error occurred updating an Acl.',
+                locations: [{
+                  line: 2,
+                  column: 3
+                }],
+                paths: ['acls']
+              }]
+            }
+          }, {
+            request: {
+              query: GET_PROVIDER_IDENTITY_PERMISSIONS,
+              variables: {
+                params: {
+                  identityType: 'provider',
+                  limit: 50,
+                  provider: 'MMT_2'
+                }
+              }
+            },
+            result: {
+              data: {
+                acls: {
+                  items: []
+                }
+              }
+            }
+          }]
+        })
+
+        const selectInput = await screen.findByRole('combobox')
+        await user.click(selectInput)
+
+        const option1 = screen.getByRole('option', { name: 'MMT_2' })
+        await user.click(option1)
+
+        const readAuditReportCheckbox = await screen.findByRole('checkbox', {
+          name: 'read audit_report',
+          checked: true
+        })
+
+        await user.click(readAuditReportCheckbox)
+
+        const submitButton = screen.getByRole('button', { name: 'Submit' })
+
+        await user.click(submitButton)
+
+        expect(addNotificationMock).toHaveBeenCalledTimes(1)
+        expect(addNotificationMock).toHaveBeenCalledWith({
+          message: 'Failed to update provider permissions.',
+          variant: 'danger'
+        })
+
+        expect(errorLogger).toHaveBeenCalledTimes(1)
+        expect(errorLogger).toHaveBeenCalledWith(
+          new ApolloError({ errorMessage: 'An error occurred updating an Acl.' }),
+          'ProviderPermissions: deleteAclMutation',
+          'Failed to delete provider permissions.'
+        )
+      })
+    })
+  })
+
   describe('when adding permissions for a target that does not already have an Acl in CMR', () => {
     test('creates a new Acl in CMR', async () => {
       const { addNotificationMock, user } = setup({
