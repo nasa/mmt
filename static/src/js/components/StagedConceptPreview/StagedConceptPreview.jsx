@@ -94,7 +94,9 @@ const StagedConceptPreview = () => {
     setLoading(true)
 
     if (!s3ConceptTypes.includes(type)) {
-      setError(new Error(`Unsupported staged concept type: ${type}`))
+      const unsupportedTypeError = new Error(`Unsupported staged concept type: ${type}`)
+      setError(unsupportedTypeError)
+      errorLogger(unsupportedTypeError, 'StagedConceptPreview: fetchStagedConcept', unsupportedTypeError.message)
       setLoading(false)
 
       return

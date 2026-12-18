@@ -13,8 +13,8 @@ const fetchCmrKeywords = async (scheme) => {
     .then((response) => {
       res = response.json()
     })
-    .catch((errors) => {
-      errorLogger(errors)
+    .catch((error) => {
+      errorLogger(error, 'fetchCmrKeywords')
     })
 
   return res

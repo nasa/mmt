@@ -75,13 +75,15 @@ const PermissionPageHeader = () => {
 
         navigate('/permissions')
       },
-      onError: () => {
+      onError: (deleteError) => {
+        const userMessage = 'Error deleting collection permission'
+
         addNotification({
-          message: 'Error deleting collection permission',
+          message: userMessage,
           variant: 'danger'
         })
 
-        errorLogger('Unable delete collection permission', 'Permission Page: deleteAcl Mutation')
+        errorLogger(deleteError, 'PermissionPage: deleteAclMutation', userMessage)
 
         setShowDeleteModal(false)
       }

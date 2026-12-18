@@ -55,10 +55,16 @@ const deleteStagedConcept = async (event) => {
       headers: defaultResponseHeaders
     }
   } catch (error) {
-    console.log('deleteStagedConcept Error:', error)
+    console.error('deleteStagedConcept Error:', {
+      message: error.message,
+      name: error.name,
+      stack: error.stack
+    })
 
+    // DeleteObject does not error on a missing key, so any exception here is a real
+    // system error (permissions, network, bucket config), never a "not found".
     return {
-      statusCode: 404,
+      statusCode: 500,
       headers: defaultResponseHeaders
     }
   }

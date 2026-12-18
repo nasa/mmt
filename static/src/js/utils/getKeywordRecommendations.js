@@ -1,4 +1,5 @@
 import { getApplicationConfig } from '../../../../sharedUtils/getConfig'
+import keywordRecommendationErrorMessages from '../constants/keywordRecommendationErrorMessages'
 
 /**
  * Calls gkrKeywordRecommendations lambda /gkr-request-keywords to fetch a list of recommended keywords
@@ -17,9 +18,19 @@ const getKeywordRecommendations = async (summary) => {
     body: JSON.stringify(query)
   }
 
-  return fetch(`${apiHost}/gkr-keyword-recommendations`, (options))
-    .then((response) => response.json())
-    .catch((err) => err)
+  try {
+    const response = await fetch(`${apiHost}/gkr-keyword-recommendations`, options)
+    if (!response.ok) throw new Error('Keyword recommendation request failed')
+
+    const result = await response.json()
+    if (!Array.isArray(result?.recommendations)) {
+      throw new Error('Invalid keyword recommendations response')
+    }
+
+    return result
+  } catch (error) {
+    throw new Error(keywordRecommendationErrorMessages.load, { cause: error })
+  }
 }
 
 export default getKeywordRecommendations

@@ -217,7 +217,7 @@ describe('AuthRequiredContainer component', () => {
       })
 
       await waitFor(() => {
-        expect(errorLogger).toHaveBeenCalledWith('Failed non nasa draft user acls', mockError)
+        expect(errorLogger).toHaveBeenCalledWith(expect.any(Error), 'AuthRequiredLayout: getNonNasaDraftUserAcls')
       })
 
       expect(Navigate).toHaveBeenCalledWith(expect.objectContaining({

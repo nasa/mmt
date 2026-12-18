@@ -137,10 +137,12 @@ describe('getTemplates', () => {
   })
 
   describe('when there is an error', () => {
-    test('returns 404', async () => {
+    test('returns 500', async () => {
       const listObjectsMock = vi.spyOn(s3ListObjects, 's3ListObjects').mockResolvedValue([{
         Key: 'MMT_3/mock-id' // Incomplete mock
       }])
+
+      const consoleMock = vi.spyOn(console, 'error').mockImplementation(() => {})
 
       const event = {
         headers: {
@@ -153,9 +155,16 @@ describe('getTemplates', () => {
 
       const response = await getTemplates(event)
 
-      expect(response.statusCode).toBe(404)
+      expect(response.statusCode).toBe(500)
 
       expect(listObjectsMock).toHaveBeenCalledTimes(1)
+
+      expect(consoleMock).toHaveBeenCalledTimes(1)
+      expect(consoleMock).toHaveBeenCalledWith('getTemplates Error:', {
+        message: expect.any(String),
+        name: 'TypeError',
+        stack: expect.any(String)
+      })
     })
   })
 })

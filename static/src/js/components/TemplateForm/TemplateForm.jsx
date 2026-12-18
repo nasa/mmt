@@ -205,12 +205,14 @@ const TemplateForm = () => {
         setOriginalDraft(draft)
         if (editGenerationRef.current === submittedGeneration) hasFormDataChangedRef.current = false
       } else {
+        const userMessage = 'Error creating template'
+
         addNotification({
-          message: 'Error creating template',
+          message: userMessage,
           variant: 'danger'
         })
 
-        errorLogger('Error creating template', 'TemplateForm: createTemplate')
+        errorLogger(new Error(userMessage), 'TemplateForm: createTemplate', userMessage)
       }
 
       setSaveLoading(false)
@@ -227,12 +229,14 @@ const TemplateForm = () => {
         setOriginalDraft(draft)
         if (editGenerationRef.current === submittedGeneration) hasFormDataChangedRef.current = false
       } else {
+        const userMessage = 'Error saving template'
+
         addNotification({
-          message: 'Error saving template',
+          message: userMessage,
           variant: 'danger'
         })
 
-        errorLogger('Error saving template', 'TemplateForm: updateTemplate')
+        errorLogger(new Error(userMessage), 'TemplateForm: updateTemplate', userMessage)
       }
 
       setSaveLoading(false)

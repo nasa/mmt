@@ -276,10 +276,16 @@ const PermissionForm = ({ selectedCollectionsPageSize }) => {
     if (data && conceptId !== 'new') {
       const { acl } = data
       if (!acl) {
+        const userMessage = `${conceptId} was not found.`
+
         addNotification({
-          message: `${conceptId} was not found.`,
+          message: userMessage,
           variant: 'danger'
         })
+
+        // Logging this helps spot CMR replication lag: the permission may simply not
+        // have propagated yet rather than truly not existing.
+        errorLogger(new Error(`Permission not found: ${conceptId}`), 'PermissionForm: getCollectionForPermissionForm', userMessage)
 
         navigate('/permissions')
       }
@@ -310,7 +316,7 @@ const PermissionForm = ({ selectedCollectionsPageSize }) => {
 
     fetchData()
       .catch((err) => {
-        errorLogger('Error fetching more collection permissions', 'PermissionForm: fetchData')
+        errorLogger(err, 'PermissionForm: fetchData', 'Error fetching more collection permissions')
         setError(err)
       })
   }, [data])
@@ -775,14 +781,16 @@ const PermissionForm = ({ selectedCollectionsPageSize }) => {
         onError: (fullError) => {
           const errors = extractErrorsFromGraphQlResponse(fullError)
 
-          errors.forEach((err) => {
+          const userMessages = errors.map((err) => `Error creating permission: ${err.message}`)
+
+          userMessages.forEach((message) => {
             addNotification({
-              message: `Error creating permission: ${err.message}`,
+              message,
               variant: 'danger'
             })
           })
 
-          errorLogger('Error creating collection permission', 'PermissionForm: updateAclMutation', errors)
+          errorLogger(fullError, 'PermissionForm: createAclMutation', userMessages.join(' '))
         }
       })
     } else {
@@ -820,14 +828,16 @@ const PermissionForm = ({ selectedCollectionsPageSize }) => {
         onError: (fullError) => {
           const errors = extractErrorsFromGraphQlResponse(fullError)
 
-          errors.forEach((err) => {
+          const userMessages = errors.map((err) => `Error updating permission: ${err.message}`)
+
+          userMessages.forEach((message) => {
             addNotification({
-              message: `Error creating permission: ${err.message}`,
+              message,
               variant: 'danger'
             })
           })
 
-          errorLogger('Error creating collection permission', 'PermissionForm: updateAclMutation', errors)
+          errorLogger(fullError, 'PermissionForm: updateAclMutation', userMessages.join(' '))
         }
       })
     }

@@ -92,12 +92,15 @@ const TemplateList = () => {
       fetchTemplates()
     } else {
       toggleShowDeleteModal(false)
+
+      const userMessage = 'Error deleting template'
+
       addNotification({
-        message: 'Error deleting template',
+        message: userMessage,
         variant: 'danger'
       })
 
-      errorLogger('Error deleting template', 'TemplateList: deleteTemplate')
+      errorLogger(new Error(userMessage), 'TemplateList: deleteTemplate', userMessage)
     }
   }
 

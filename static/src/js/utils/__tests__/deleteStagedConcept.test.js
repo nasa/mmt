@@ -32,7 +32,7 @@ describe('deleteStagedConcept', () => {
 
       await expect(
         deleteStagedConcept('mock-jwt', 'collections', 'mock-record-id')
-      ).rejects.toThrow('Failed to delete staged metadata')
+      ).rejects.toThrow('An error occurred while deleting the staged metadata.')
     })
   })
 })

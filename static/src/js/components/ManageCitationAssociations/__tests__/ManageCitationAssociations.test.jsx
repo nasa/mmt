@@ -180,7 +180,11 @@ describe('ManageCitationAssociation', () => {
         await user.click(yesButton)
 
         await waitFor(() => {
-          expect(errorLogger).toHaveBeenCalledWith('Unable to disassociate citation record for C00000001-TESTPROV', 'Manage Citation Association: deleteAssociation Mutation')
+          expect(errorLogger).toHaveBeenCalledWith(
+            expect.any(Error),
+            'ManageCitationAssociations: deleteAssociationMutation',
+            'Error disassociating citation record for C00000001-TESTPROV'
+          )
         })
 
         expect(errorLogger).toHaveBeenCalledTimes(1)

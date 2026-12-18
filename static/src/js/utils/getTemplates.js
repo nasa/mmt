@@ -1,4 +1,5 @@
 import { getApplicationConfig } from '../../../../sharedUtils/getConfig'
+import errorLogger from './errorLogger'
 
 /**
  * Calls /templates lambda to get list of all templates
@@ -7,6 +8,8 @@ import { getApplicationConfig } from '../../../../sharedUtils/getConfig'
 const getTemplates = async (token) => {
   const { apiHost } = getApplicationConfig()
 
+  const userMessage = 'An error occurred while retrieving the templates.'
+
   try {
     const response = await fetch(`${apiHost}/templates`, {
       method: 'GET',
@@ -14,13 +17,20 @@ const getTemplates = async (token) => {
         Authorization: `Bearer ${token}`
       }
     })
+
+    if (!response.ok) {
+      errorLogger(new Error(`HTTP error, status ${response.status}`), 'getTemplates: getTemplates', userMessage)
+
+      return { error: userMessage }
+    }
+
     const data = await response.json()
 
     return { response: data }
-  } catch (e) {
-    return {
-      error: 'Error retrieving templates'
-    }
+  } catch (error) {
+    errorLogger(error, 'getTemplates: getTemplates', userMessage)
+
+    return { error: userMessage }
   }
 }
 

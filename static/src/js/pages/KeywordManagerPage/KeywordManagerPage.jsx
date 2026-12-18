@@ -96,10 +96,16 @@ const KeywordManagerPage = () => {
   const { tokenValue, user } = useAuthContext()
   const { uid } = user || {}
   const {
+    error: versionsError,
     isLoading: areVersionsLoading,
     refresh: refreshVersions,
     versions
   } = useKmsConceptVersions()
+
+  useEffect(() => {
+    if (versionsError) setShowError(versionsError)
+  }, [versionsError])
+
   const draftVersion = useMemo(() => {
     const draftOption = versions.find((option) => option.type === 'draft')
 
@@ -155,8 +161,9 @@ const KeywordManagerPage = () => {
           }
         }
       } catch (error) {
-        console.error('Error in deleteKmsConcept:', error)
-        setDeleteError(error.message || 'An error occurred while deleting the node.')
+        const userMessage = error.message || 'An error occurred while deleting the node.'
+        setDeleteError(userMessage)
+        errorLogger(error, 'KeywordManagerPage: deleteKmsConcept', userMessage)
       } finally {
         setIsDeleting(false)
       }
@@ -199,7 +206,9 @@ const KeywordManagerPage = () => {
       setShowKeywordForm(false)
       setShowPublishModal(false) // Close the modal only on success
     } catch (error) {
-      setPublishError('Error publishing new keyword version. Please try again in a few minutes.')
+      const userMessage = 'Error publishing new keyword version. Please try again in a few minutes.'
+      setPublishError(userMessage)
+      errorLogger(error, 'KeywordManagerPage: handlePublishVersion', userMessage)
     } finally {
       setShowPublishingModal(false)
     }

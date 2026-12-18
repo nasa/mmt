@@ -16,6 +16,7 @@ import PermissionCollectionTable from '@/js/components/PermissionCollectionTable
 import Table from '@/js/components/Table/Table'
 import validGroupItems from '@/js/utils/validGroupItems'
 import useNotificationsContext from '@/js/hooks/useNotificationsContext'
+import errorLogger from '@/js/utils/errorLogger'
 
 import { GET_COLLECTION_PERMISSION } from '@/js/operations/queries/getCollectionPermission'
 
@@ -36,10 +37,16 @@ const Permission = () => {
     if (data && conceptId !== 'new') {
       const { acl } = data
       if (!acl) {
+        const userMessage = `${conceptId} was not found.`
+
         addNotification({
-          message: `${conceptId} was not found.`,
+          message: userMessage,
           variant: 'danger'
         })
+
+        // Logging this helps spot CMR replication lag: the permission may simply not
+        // have propagated yet rather than truly not existing.
+        errorLogger(new Error(`Permission not found: ${conceptId}`), 'Permission: getCollectionPermission', userMessage)
 
         navigate('/permissions')
       }

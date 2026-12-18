@@ -42,6 +42,16 @@ const getTemplate = async (event) => {
       return false
     })
 
+    // No object in the bucket matches the requested id -- this is a genuine "not found".
+    if (object == null) {
+      console.error(`getTemplate Error: No template found for id "${id}"`)
+
+      return {
+        statusCode: 404,
+        headers: defaultResponseHeaders
+      }
+    }
+
     const key = object.Key
 
     const providerIds = await fetchProviders(event)
@@ -82,10 +92,27 @@ const getTemplate = async (event) => {
       headers: defaultResponseHeaders
     }
   } catch (error) {
-    console.log('getTemplate Error:', error)
+    const { message, name, stack } = error
+
+    console.error('getTemplate Error:', {
+      message,
+      name,
+      stack
+    })
+
+    // The matched object can be deleted between the list and the subsequent
+    // GetObject call; S3 reports that specific race as `NoSuchKey`, which is a
+    // genuine "not found" the client should treat the same as the one above.
+    // Anything else (AccessDenied, a network failure, etc.) is a real system error.
+    if (name === 'NoSuchKey') {
+      return {
+        statusCode: 404,
+        headers: defaultResponseHeaders
+      }
+    }
 
     return {
-      statusCode: 404,
+      statusCode: 500,
       headers: defaultResponseHeaders
     }
   }

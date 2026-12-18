@@ -182,7 +182,11 @@ describe('RevisionList component', () => {
       await user.click(submitButton[0])
 
       expect(errorLogger).toHaveBeenCalledTimes(1)
-      expect(errorLogger).toHaveBeenCalledWith('Error reverting record', 'handleRevert: restoreMutation')
+      expect(errorLogger).toHaveBeenCalledWith(
+        expect.any(Error),
+        'RevisionList: restoreMutation',
+        'Error creating collection revision'
+      )
     })
   })
 })

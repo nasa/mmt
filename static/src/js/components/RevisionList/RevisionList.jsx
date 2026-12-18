@@ -97,13 +97,15 @@ const RevisionList = () => {
           variant: 'success'
         })
       },
-      onError: () => {
+      onError: (revertError) => {
+        const userMessage = `Error creating ${derivedConceptType.toLowerCase()} revision`
+
         addNotification({
-          message: `Error creating ${derivedConceptType.toLowerCase()} revision`,
+          message: userMessage,
           variant: 'danger'
         })
 
-        errorLogger('Error reverting record', 'handleRevert: restoreMutation')
+        errorLogger(revertError, 'RevisionList: restoreMutation', userMessage)
       }
     })
   }

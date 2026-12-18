@@ -148,7 +148,11 @@ describe('ManageServiceAssociation', () => {
         await user.click(yesButton)
 
         await waitFor(() => {
-          expect(errorLogger).toHaveBeenCalledWith('Unable to disassociate service record for C00000001-TESTPROV', 'Manage Service Association: deleteAssociation Mutation')
+          expect(errorLogger).toHaveBeenCalledWith(
+            expect.any(Error),
+            'ManageServiceAssociations: deleteAssociationMutation',
+            'Error disassociating service record for C00000001-TESTPROV'
+          )
         })
 
         expect(errorLogger).toHaveBeenCalledTimes(1)

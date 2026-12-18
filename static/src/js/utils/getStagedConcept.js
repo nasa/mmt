@@ -16,7 +16,13 @@ const getStagedConcept = async (token, conceptType, recordId) => {
   })
 
   if (!response.ok) {
-    throw new Error('Staged metadata not found. It may have expired or already been saved as new draft.')
+    const { status } = response
+
+    if (status === 404) {
+      throw new Error('Staged metadata not found. It may have expired or already been saved as new draft.')
+    }
+
+    throw new Error('An error occurred while retrieving the staged metadata.')
   }
 
   return response.json()

@@ -88,13 +88,15 @@ const GroupPageHeader = ({ isAdminPage }) => {
 
         navigate(`${isAdminPage ? '/admin' : ''}/groups`, { replace: true })
       },
-      onError: () => {
+      onError: (deleteError) => {
+        const userMessage = 'Error deleting group'
+
         addNotification({
-          message: 'Error deleting group',
+          message: userMessage,
           variant: 'danger'
         })
 
-        errorLogger('Unable delete group', 'Group Page: deleteGroup Mutation')
+        errorLogger(deleteError, 'GroupPage: deleteGroupMutation', userMessage)
 
         setShowDeleteModal(false)
       }

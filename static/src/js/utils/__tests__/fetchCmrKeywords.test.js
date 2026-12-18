@@ -1,4 +1,7 @@
 import fetchCmrKeywords from '../fetchCmrKeywords'
+import errorLogger from '../errorLogger'
+
+vi.mock('../errorLogger')
 
 beforeEach(() => {
   vi.clearAllMocks()
@@ -57,5 +60,8 @@ describe('when fetchCmrKeywords is called for keywords related-urls', () => {
     const response = await fetchCmrKeywords('related-urls')
 
     expect(response).toEqual(null)
+
+    expect(errorLogger).toHaveBeenCalledTimes(1)
+    expect(errorLogger).toHaveBeenCalledWith(expect.any(Error), 'fetchCmrKeywords')
   })
 })

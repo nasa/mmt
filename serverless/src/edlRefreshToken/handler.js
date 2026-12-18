@@ -116,8 +116,7 @@ const edlRefreshToken = async (event) => {
         'Access-Control-Allow-Credentials': true
       },
       body: JSON.stringify({
-        error: 'Failed to refresh token',
-        details: error.message
+        error: 'Failed to refresh token'
       })
     }
   }

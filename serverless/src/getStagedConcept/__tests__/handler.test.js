@@ -69,7 +69,10 @@ describe('getStagedConcept', () => {
 
   describe('when the object does not exist in s3', () => {
     test('returns a status code 404', async () => {
-      s3ClientMock.on(GetObjectCommand).rejects(new Error('NoSuchKey'))
+      const notFoundError = new Error('The specified key does not exist.')
+      notFoundError.name = 'NoSuchKey'
+
+      s3ClientMock.on(GetObjectCommand).rejects(notFoundError)
 
       const event = {
         pathParameters: {
@@ -81,6 +84,38 @@ describe('getStagedConcept', () => {
       const response = await getStagedConcept(event)
 
       expect(response.statusCode).toBe(404)
+      expect(console.error).toHaveBeenCalledTimes(1)
+      expect(console.error).toHaveBeenCalledWith('getStagedConcept Error:', {
+        message: 'The specified key does not exist.',
+        name: 'NoSuchKey',
+        stack: notFoundError.stack
+      })
+    })
+  })
+
+  describe('when retrieving the object from s3 fails for another reason', () => {
+    test('returns a status code 500', async () => {
+      const accessDeniedError = new Error('Access Denied')
+      accessDeniedError.name = 'AccessDenied'
+
+      s3ClientMock.on(GetObjectCommand).rejects(accessDeniedError)
+
+      const event = {
+        pathParameters: {
+          conceptType: 'collections',
+          recordId: 'mock-uuid'
+        }
+      }
+
+      const response = await getStagedConcept(event)
+
+      expect(response.statusCode).toBe(500)
+      expect(console.error).toHaveBeenCalledTimes(1)
+      expect(console.error).toHaveBeenCalledWith('getStagedConcept Error:', {
+        message: 'Access Denied',
+        name: 'AccessDenied',
+        stack: accessDeniedError.stack
+      })
     })
   })
 })

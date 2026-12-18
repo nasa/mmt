@@ -113,17 +113,17 @@ const ProviderPermissions = () => {
 
   const [updateAcl, { loading: updateLoading }] = useMutation(UPDATE_ACL, {
     onError: (error) => {
-      errorLogger('Failed to update provider permissions.', error)
+      errorLogger(error, 'ProviderPermissions: updateAclMutation', 'Failed to update provider permissions.')
     }
   })
   const [createAcl, { loading: createLoading }] = useMutation(CREATE_ACL, {
     onError: (error) => {
-      errorLogger('Failed to create provider permissions.', error)
+      errorLogger(error, 'ProviderPermissions: createAclMutation', 'Failed to create provider permissions.')
     }
   })
   const [deleteAcl, { loading: deleteLoading }] = useMutation(DELETE_ACL, {
     onError: (error) => {
-      errorLogger('Failed to delete provider permissions.', error)
+      errorLogger(error, 'ProviderPermissions: deleteAclMutation', 'Failed to delete provider permissions.')
     }
   })
 

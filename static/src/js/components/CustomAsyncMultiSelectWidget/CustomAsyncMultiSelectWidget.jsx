@@ -1,4 +1,8 @@
-import React, { useEffect, useRef } from 'react'
+import React, {
+  useEffect,
+  useRef,
+  useState
+} from 'react'
 import AsyncSelect from 'react-select/async'
 import PropTypes from 'prop-types'
 import { debounce, startCase } from 'lodash-es'
@@ -6,6 +10,7 @@ import { debounce, startCase } from 'lodash-es'
 import useMMTCookie from '@/js/hooks/useMMTCookie'
 
 import CustomWidgetWrapper from '../CustomWidgetWrapper/CustomWidgetWrapper'
+import errorLogger from '../../utils/errorLogger'
 import shouldFocusField from '../../utils/shouldFocusField'
 
 /**
@@ -62,6 +67,17 @@ const CustomAsyncMultiSelectWidget = ({
   const multiSelectScrollRef = useRef(null)
   const focusRef = useRef(null)
 
+  // Tracks whether the most recent search attempt failed, so the "no options" message
+  // can tell the user to retry instead of repeating the minimum-length prompt they've
+  // already satisfied.
+  const [searchFailed, setSearchFailed] = useState(false)
+
+  // `loadOptions` is re-created on every render, so a slow, now-obsolete search's
+  // response can otherwise arrive after a newer search has already completed and
+  // incorrectly overwrite its (successful) failure state. This ref tracks which
+  // search is the current one so only its own outcome is applied.
+  const latestSearchIdRef = useRef(0)
+
   const selectOptions = []
   const {
     description
@@ -113,6 +129,12 @@ const CustomAsyncMultiSelectWidget = ({
   // Loads the options from the search options endpoint. Uses `debounce` to avoid an API call for every keystroke
   const loadOptions = debounce((inputValue, callback) => {
     if (inputValue.length >= 3) {
+      // Clear any previous failure as soon as a new search starts
+      setSearchFailed(false)
+
+      const searchId = latestSearchIdRef.current + 1
+      latestSearchIdRef.current = searchId
+
       const { 'ui:search': searchOptions } = uiSchema
       const {
         endpoint,
@@ -127,7 +149,13 @@ const CustomAsyncMultiSelectWidget = ({
           Authorization: `Bearer ${mmtJwt}`
         }
       })
-        .then((response) => response.json())
+        .then((response) => {
+          if (!response.ok) {
+            throw new Error(`HTTP error, status ${response.status}`)
+          }
+
+          return response.json()
+        })
         .then((data) => {
           const options = data.map((edlUser) => ({
             value: edlUser,
@@ -137,6 +165,19 @@ const CustomAsyncMultiSelectWidget = ({
 
           // Use the callback function to set the values as select options
           callback(options)
+        })
+        .catch((error) => {
+          errorLogger(error, 'CustomAsyncMultiSelectWidget: loadOptions', 'An error occurred while searching for users.')
+
+          // Only the most recent search is allowed to report a failure -- an older,
+          // slower request rejecting after a newer one already succeeded should not
+          // overwrite that newer, correct state.
+          if (latestSearchIdRef.current === searchId) {
+            setSearchFailed(true)
+          }
+
+          // Resolve the callback with no options so the dropdown doesn't hang indefinitely
+          callback([])
         })
     }
   }, 1000)
@@ -168,7 +209,17 @@ const CustomAsyncMultiSelectWidget = ({
         }
         loadOptions={loadOptions}
         menuShouldScrollIntoView
-        noOptionsMessage={() => 'Please enter 3 or more characters'}
+        noOptionsMessage={
+          (data) => {
+            const { inputValue } = data
+
+            if (inputValue.length >= 3 && searchFailed) {
+              return 'An error occurred while searching for users. Please try again.'
+            }
+
+            return 'Please enter 3 or more characters'
+          }
+        }
         onBlur={handleBlur}
         onChange={handleChange}
         options={selectOptions}

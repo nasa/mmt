@@ -6,8 +6,17 @@ import AuthContext from '@/js/context/AuthContext'
 
 import CustomAsyncMultiSelectWidget from '../CustomAsyncMultiSelectWidget'
 import CustomWidgetWrapper from '../../CustomWidgetWrapper/CustomWidgetWrapper'
+import errorLogger from '../../../utils/errorLogger'
 
 vi.mock('../../CustomWidgetWrapper/CustomWidgetWrapper')
+vi.mock('../../../utils/errorLogger')
+
+// Removes the real 1000ms debounce so search-race tests can deterministically control
+// the order in which overlapping requests resolve, without relying on real timers.
+vi.mock('lodash-es', async () => ({
+  ...await vi.importActual('lodash-es'),
+  debounce: (fn) => fn
+}))
 
 const setup = (overrideProps = {}) => {
   const formContext = {
@@ -177,6 +186,109 @@ describe('CustomAsyncMultiSelectWidget', () => {
         id: 'testuser1',
         label: 'Test User 1'
       }])
+    })
+  })
+
+  describe('when the search request fails', () => {
+    test('logs the error and does not leave the dropdown hanging', async () => {
+      global.fetch.mockResolvedValue({
+        ok: false,
+        status: 500
+      })
+
+      const { user } = setup({
+        required: true
+      })
+
+      const select = screen.getByRole('combobox')
+      await user.click(select)
+
+      await user.type(select, 'test', { delay: null })
+
+      expect(await screen.findByText('An error occurred while searching for users. Please try again.')).toBeInTheDocument()
+
+      // `loadOptions` is re-created on every render and debounced independently each
+      // time, so react-select's internal re-renders during typing can produce more
+      // than one call here; what matters for this fix is that every call it does make
+      // reports the real error with the right action and user message.
+      expect(errorLogger.mock.calls.length).toBeGreaterThan(0)
+      errorLogger.mock.calls.forEach((call) => {
+        expect(call).toEqual([
+          expect.objectContaining({ message: 'HTTP error, status 500' }),
+          'CustomAsyncMultiSelectWidget: loadOptions',
+          'An error occurred while searching for users.'
+        ])
+      })
+    })
+  })
+
+  describe('when the search request rejects', () => {
+    test('logs the error and does not leave the dropdown hanging', async () => {
+      const networkError = new Error('Network error')
+      global.fetch.mockRejectedValue(networkError)
+
+      const { user } = setup({
+        required: true
+      })
+
+      const select = screen.getByRole('combobox')
+      await user.click(select)
+
+      await user.type(select, 'test', { delay: null })
+
+      expect(await screen.findByText('An error occurred while searching for users. Please try again.')).toBeInTheDocument()
+
+      expect(errorLogger.mock.calls.length).toBeGreaterThan(0)
+      errorLogger.mock.calls.forEach((call) => {
+        expect(call).toEqual([
+          networkError,
+          'CustomAsyncMultiSelectWidget: loadOptions',
+          'An error occurred while searching for users.'
+        ])
+      })
+    })
+  })
+
+  describe('when an older, slower search rejects after a newer search has already succeeded', () => {
+    test('ignores the stale failure', async () => {
+      let rejectFirstRequest
+      const firstRequestPromise = new Promise((resolve, reject) => {
+        rejectFirstRequest = reject
+      })
+
+      global.fetch
+        .mockImplementationOnce(() => firstRequestPromise)
+        // The newer, current search finds no results -- this is the scenario where
+        // the stale rejection's effect would actually be visible, since react-select
+        // only renders `noOptionsMessage` when there are zero options.
+        .mockImplementationOnce(() => Promise.resolve({
+          ok: true,
+          json: () => Promise.resolve([])
+        }))
+
+      const { user } = setup({
+        required: true
+      })
+
+      const select = screen.getByRole('combobox')
+      await user.click(select)
+
+      // Starts the first (stale) search
+      await user.type(select, 'tes', { delay: null })
+
+      // Starts a second, newer search which succeeds with no results
+      await user.type(select, 't', { delay: null })
+
+      await screen.findByText('Please enter 3 or more characters')
+
+      // The stale first request now rejects
+      rejectFirstRequest(new Error('Network error'))
+
+      // Give the rejection a chance to be (incorrectly) applied if the race isn't guarded
+      await new Promise((resolve) => { setTimeout(resolve, 0) })
+
+      expect(screen.queryByText('An error occurred while searching for users. Please try again.')).not.toBeInTheDocument()
+      expect(screen.getByText('Please enter 3 or more characters')).toBeInTheDocument()
     })
   })
 

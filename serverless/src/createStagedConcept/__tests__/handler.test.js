@@ -80,8 +80,9 @@ describe('createStagedConcept', () => {
   })
 
   describe('when saving to s3 throws an error', () => {
-    test('returns a status code 404', async () => {
-      s3ClientMock.on(PutObjectCommand).rejects(new Error('S3 error'))
+    test('returns a status code 500', async () => {
+      const s3Error = new Error('S3 error')
+      s3ClientMock.on(PutObjectCommand).rejects(s3Error)
 
       const event = {
         body: JSON.stringify({ mock: 'Concept Body' }),
@@ -92,7 +93,13 @@ describe('createStagedConcept', () => {
 
       const response = await createStagedConcept(event)
 
-      expect(response.statusCode).toBe(404)
+      expect(response.statusCode).toBe(500)
+      expect(console.error).toHaveBeenCalledTimes(1)
+      expect(console.error).toHaveBeenCalledWith('createStagedConcept Error:', {
+        message: 'S3 error',
+        name: 'Error',
+        stack: s3Error.stack
+      })
     })
   })
 })

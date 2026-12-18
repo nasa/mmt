@@ -65,17 +65,17 @@ const SystemPermissions = () => {
 
   const [updateAcl, { loading: updateLoading }] = useMutation(UPDATE_ACL, {
     onError: (error) => {
-      errorLogger('Failed to update system permissions.', error)
+      errorLogger(error, 'SystemPermissions: updateAclMutation', 'Failed to update system permissions.')
     }
   })
   const [createAcl, { loading: createLoading }] = useMutation(CREATE_ACL, {
     onError: (error) => {
-      errorLogger('Failed to create system permissions.', error)
+      errorLogger(error, 'SystemPermissions: createAclMutation', 'Failed to create system permissions.')
     }
   })
   const [deleteAcl, { loading: deleteLoading }] = useMutation(DELETE_ACL, {
     onError: (error) => {
-      errorLogger('Failed to delete system permissions.', error)
+      errorLogger(error, 'SystemPermissions: deleteAclMutation', 'Failed to delete system permissions.')
     }
   })
 

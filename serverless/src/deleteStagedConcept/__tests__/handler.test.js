@@ -87,8 +87,9 @@ describe('deleteStagedConcept', () => {
   })
 
   describe('when deleting the object in s3 throws an error', () => {
-    test('returns a status code 404', async () => {
-      s3ClientMock.on(DeleteObjectCommand).rejects(new Error('S3 error'))
+    test('returns a status code 500', async () => {
+      const s3Error = new Error('S3 error')
+      s3ClientMock.on(DeleteObjectCommand).rejects(s3Error)
 
       const event = {
         pathParameters: {
@@ -99,7 +100,13 @@ describe('deleteStagedConcept', () => {
 
       const response = await deleteStagedConcept(event)
 
-      expect(response.statusCode).toBe(404)
+      expect(response.statusCode).toBe(500)
+      expect(console.error).toHaveBeenCalledTimes(1)
+      expect(console.error).toHaveBeenCalledWith('deleteStagedConcept Error:', {
+        message: 'S3 error',
+        name: 'Error',
+        stack: s3Error.stack
+      })
     })
   })
 })
