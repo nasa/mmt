@@ -17,7 +17,7 @@ ummC() {
     #Download
     downloadURL="https://cdn.${stage}earthdata.nasa.gov/umm/collection/v${schema_version}/umm-c-json-schema.json"
     echo "download URL=${downloadURL}"
-    curl -L "${downloadURL}" > umm-c-json-schema-temp.json
+    curl -fsSL "${downloadURL}" > umm-c-json-schema-temp.json
     if [ $? -ne 0 ]; then
       echo "Failed downloading umm-c-json-schema.json"
       exit 1
@@ -25,7 +25,7 @@ ummC() {
     jq --arg ummJsonSchemaUrl "$ummJsonSchemaUrl" '."$schema" = $ummJsonSchemaUrl' umm-c-json-schema-temp.json > umm-c-json-schema.json
     downloadURL="https://cdn.${stage}earthdata.nasa.gov/umm/collection/v${schema_version}/umm-cmn-json-schema.json"
     echo "download URL=${downloadURL}"
-    curl -L "${downloadURL}" > umm-cmn-json-schema-temp.json
+    curl -fsSL "${downloadURL}" > umm-cmn-json-schema-temp.json
     if [ $? -ne 0 ]; then
       echo "Failed downloading umm-cmn-json-schema.json"
       exit 1
@@ -36,7 +36,13 @@ ummC() {
     echo "$(echo "const ummCSchema =")" "$(jq -s '.[0] * .[1]' umm-c-json-schema.json umm-cmn-json-schema.json)" > ummCSchema-temp.js
     echo "$(echo "export default ummCSchema")" >> ummCSchema-temp.js
     #Replace pointers to the common file, both directions -- umm-cmn can also $ref back into umm-c
-    sed -e 's/umm-cmn-json-schema.json#/#/g' -e 's/umm-c-json-schema.json#/#/g' ummCSchema-temp.js > ummCSchema.js
+    sed -E 's/umm-c(mn)?-json-schema\.json#/#/g' ummCSchema-temp.js > ummCSchema.js
+    #Fail if any $ref points into a file we didn't merge above
+    if grep -qE '"\$ref": *"[^#]' ummCSchema.js; then
+      echo "ummCSchema.js has a \$ref into a file we don't merge:"
+      grep -nE '"\$ref": *"[^#]' ummCSchema.js
+      exit 1
+    fi
 }
 
 ummS() {
@@ -48,7 +54,7 @@ ummS() {
     #Download
     downloadURL="https://cdn.${stage}earthdata.nasa.gov/umm/service/v${schema_version}/umm-s-json-schema.json"
     echo "download URL=${downloadURL}"
-    curl -L "${downloadURL}" > umm-s-json-schema-temp.json
+    curl -fsSL "${downloadURL}" > umm-s-json-schema-temp.json
     if [ $? -ne 0 ]; then
       echo "Failed downloading umm-s-json-schema.json"
       exit 1
@@ -57,6 +63,12 @@ ummS() {
     #Create js file
     echo "$(echo "const ummSSchema =")" "$(jq '.' umm-s-json-schema.json)" > ummSSchema.js
     echo "$(echo "export default ummSSchema")" >> ummSSchema.js
+    #Fail if any $ref points into a file we don't account for
+    if grep -qE '"\$ref": *"[^#]' ummSSchema.js; then
+      echo "ummSSchema.js has a \$ref into a file we don't merge:"
+      grep -nE '"\$ref": *"[^#]' ummSSchema.js
+      exit 1
+    fi
 }
 
 ummV() {
@@ -68,7 +80,7 @@ ummV() {
     #Download
     downloadURL="https://cdn.${stage}earthdata.nasa.gov/umm/variable/v${schema_version}/umm-var-json-schema.json"
     echo "download URL=${downloadURL}"
-    curl -L "${downloadURL}" > umm-var-json-schema-temp.json
+    curl -fsSL "${downloadURL}" > umm-var-json-schema-temp.json
     if [ $? -ne 0 ]; then
       echo "Failed downloading umm-var-json-schema.json"
       exit 1
@@ -77,6 +89,12 @@ ummV() {
     #Create js file
     echo "$(echo "const ummVarSchema =")" "$(jq '.' umm-var-json-schema.json)" > ummVarSchema.js
     echo "$(echo "export default ummVarSchema")" >> ummVarSchema.js
+    #Fail if any $ref points into a file we don't account for
+    if grep -qE '"\$ref": *"[^#]' ummVarSchema.js; then
+      echo "ummVarSchema.js has a \$ref into a file we don't merge:"
+      grep -nE '"\$ref": *"[^#]' ummVarSchema.js
+      exit 1
+    fi
 }
 
 ummT() {
@@ -88,7 +106,7 @@ ummT() {
     #Download
     downloadURL="https://cdn.${stage}earthdata.nasa.gov/umm/tool/v${schema_version}/umm-t-json-schema.json"
     echo "download URL=${downloadURL}"
-    curl -L "${downloadURL}" > umm-t-json-schema-temp.json
+    curl -fsSL "${downloadURL}" > umm-t-json-schema-temp.json
     if [ $? -ne 0 ]; then
       echo "Failed downloading umm-t-json-schema.json"
       exit 1
@@ -97,6 +115,12 @@ ummT() {
     #Create js file
     echo "$(echo "const ummTSchema =")" "$(jq '.' umm-t-json-schema.json)" > ummTSchema.js
     echo "$(echo "export default ummTSchema")" >> ummTSchema.js
+    #Fail if any $ref points into a file we don't account for
+    if grep -qE '"\$ref": *"[^#]' ummTSchema.js; then
+      echo "ummTSchema.js has a \$ref into a file we don't merge:"
+      grep -nE '"\$ref": *"[^#]' ummTSchema.js
+      exit 1
+    fi
 }
 
 cleanup() {
