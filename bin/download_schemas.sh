@@ -35,8 +35,8 @@ ummC() {
     #Merge and create js file
     echo "$(echo "const ummCSchema =")" "$(jq -s '.[0] * .[1]' umm-c-json-schema.json umm-cmn-json-schema.json)" > ummCSchema-temp.js
     echo "$(echo "export default ummCSchema")" >> ummCSchema-temp.js
-    #Replace pointers to the common file
-    sed 's/umm-cmn-json-schema.json#/#/g' ummCSchema-temp.js > ummCSchema.js
+    #Replace pointers to the common file, both directions -- umm-cmn can also $ref back into umm-c
+    sed -e 's/umm-cmn-json-schema.json#/#/g' -e 's/umm-c-json-schema.json#/#/g' ummCSchema-temp.js > ummCSchema.js
 }
 
 ummS() {
