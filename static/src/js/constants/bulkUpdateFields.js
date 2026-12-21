@@ -405,9 +405,15 @@ const COLLECTION_BULK_UPDATE_TYPES = [
     needsFindValue: false,
     needsUpdateValue: true,
     // Docs: "Update value ... could be an array of objects when update type is
-    // ADD_TO_EXISTING, CLEAR_ALL_AND_REPLACE and FIND_AND_REPLACE."
+    // ADD_TO_EXISTING, CLEAR_ALL_AND_REPLACE and FIND_AND_REPLACE." -- not every field
+    // allows that array form though (e.g. COLLECTION_PROGRESS's single scalar value, see
+    // disallowMultipleUpdateValues), so helpText here is a function of whether the selected
+    // field actually allows multiple entries, not a plain string -- see
+    // getBulkUpdateTypeHelpText below.
     supportsMultipleUpdateValues: true,
-    helpText: 'Provide the new value to add. It will be appended alongside any existing values for this field, not replace them. Add more than one entry to add several at once.'
+    helpText: (allowsMultiple) => (
+      `Provide the new value to add. It will be appended alongside any existing values for this field, not replace them.${allowsMultiple ? ' Add more than one entry to add several at once.' : ''}`
+    )
   },
   {
     value: 'CLEAR_ALL_AND_REPLACE',
@@ -415,7 +421,9 @@ const COLLECTION_BULK_UPDATE_TYPES = [
     needsFindValue: false,
     needsUpdateValue: true,
     supportsMultipleUpdateValues: true,
-    helpText: 'Provide the new value. Every existing value for this field will be removed and replaced with it. Add more than one entry to replace with several at once.'
+    helpText: (allowsMultiple) => (
+      `Provide the new value. Every existing value for this field will be removed and replaced with it.${allowsMultiple ? ' Add more than one entry to replace with several at once.' : ''}`
+    )
   },
   {
     value: 'FIND_AND_REPLACE',
@@ -423,7 +431,9 @@ const COLLECTION_BULK_UPDATE_TYPES = [
     needsFindValue: true,
     needsUpdateValue: true,
     supportsMultipleUpdateValues: true,
-    helpText: 'Provide the value to find and the value to replace it with. Only entries matching every field you fill in under "Find" will be replaced -- and the entire matched entry is overwritten, so any field not included in "Replace With" will be lost. Add more than one entry to replace each match with several at once.'
+    helpText: (allowsMultiple) => (
+      `Provide the value to find and the value to replace it with. Only entries matching every field you fill in under "Find" will be replaced -- and the entire matched entry is overwritten, so any field not included in "Replace With" will be lost.${allowsMultiple ? ' Add more than one entry to replace each match with several at once.' : ''}`
+    )
   },
   {
     value: 'FIND_AND_REMOVE',
@@ -506,6 +516,17 @@ export const getBulkUpdateFieldConfig = (conceptType, fieldValue) => (
 export const getBulkUpdateTypeConfig = (conceptType, typeValue) => (
   getBulkUpdateTypes(conceptType).find(({ value }) => value === typeValue)
 )
+
+// A type's helpText is either a plain string, or -- for ADD_TO_EXISTING/CLEAR_ALL_AND_REPLACE/
+// FIND_AND_REPLACE -- a function of whether the selected field actually allows multiple
+// entries (not every field does, e.g. COLLECTION_PROGRESS -- see disallowMultipleUpdateValues),
+// so its guidance doesn't tell the user to "add more than one entry" for a field that can only
+// ever submit one.
+export const getBulkUpdateTypeHelpText = (typeConfig, allowsMultipleUpdateValues) => {
+  const { helpText } = typeConfig || {}
+
+  return typeof helpText === 'function' ? helpText(allowsMultipleUpdateValues) : helpText
+}
 
 // Whether updateType is usable with updateField -- every type is usable with every field
 // except FIND_AND_UPDATE_HOME_PAGE_URL, which the docs restrict to DATA_CENTERS only

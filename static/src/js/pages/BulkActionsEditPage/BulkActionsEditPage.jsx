@@ -35,6 +35,7 @@ import {
   getBulkUpdateFieldConfig,
   getBulkUpdateFields,
   getBulkUpdateTypeConfig,
+  getBulkUpdateTypeHelpText,
   getBulkUpdateTypes,
   isBulkUpdateSupportedForConceptType,
   isUpdateTypeAvailableForField
@@ -669,7 +670,9 @@ const BulkActionsEditPage = () => {
 
           {
             typeConfig && (
-              <Alert variant="secondary" className="mt-2">{typeConfig.helpText}</Alert>
+              <Alert variant="secondary" className="mt-2">
+                {getBulkUpdateTypeHelpText(typeConfig, allowsMultipleUpdateValues)}
+              </Alert>
             )
           }
 

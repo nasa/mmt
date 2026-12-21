@@ -2477,6 +2477,29 @@ describe('BulkActionsEditPage component', () => {
 
       expect(await screen.findByText('BU-4445')).toBeInTheDocument()
     })
+
+    test.each(['CLEAR_ALL_AND_REPLACE', 'FIND_AND_REPLACE'])(
+      'does not tell the user to add more than one entry for %s, since Collection Progress only ever accepts a single value',
+      async (type) => {
+        const { user } = setup()
+
+        await user.click(screen.getByRole('button', { name: 'Select collection' }))
+        await user.selectOptions(screen.getByLabelText('Action Type'), type)
+        await user.selectOptions(screen.getByLabelText('Target Field'), 'COLLECTION_PROGRESS')
+
+        expect(screen.queryByText(/add more than one entry/i)).not.toBeInTheDocument()
+      }
+    )
+
+    test('still tells the user to add more than one entry for Clear All and Replace on a field that supports it', async () => {
+      const { user } = setup()
+
+      await user.click(screen.getByRole('button', { name: 'Select collection' }))
+      await user.selectOptions(screen.getByLabelText('Action Type'), 'CLEAR_ALL_AND_REPLACE')
+      await user.selectOptions(screen.getByLabelText('Target Field'), 'DATA_CENTERS')
+
+      expect(screen.getByText(/add more than one entry to replace with several at once/i)).toBeInTheDocument()
+    })
   })
 
   describe('Related URLs field', () => {
