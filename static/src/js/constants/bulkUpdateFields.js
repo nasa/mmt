@@ -317,6 +317,84 @@ const COLLECTION_BULK_UPDATE_FIELDS = [
         fields: CHARACTERISTIC_FIELDS
       }
     ]
+  },
+  {
+    value: 'COLLECTION_PROGRESS',
+    label: 'Collection Progress',
+    ummPropertyKey: 'CollectionProgress',
+    // CollectionProgress is a single scalar property on the collection, not an array of
+    // entries -- cmr-graphql only accepts CLEAR_ALL_AND_REPLACE and FIND_AND_REPLACE for it
+    // (ADD_TO_EXISTING/FIND_AND_UPDATE/FIND_AND_REMOVE don't make sense for a single
+    // required value), and rejects anything but a flat `{ "CollectionProgress": "..." }`
+    // object -- never an array of them, hence disallowMultipleUpdateValues below.
+    allowedUpdateTypes: ['CLEAR_ALL_AND_REPLACE', 'FIND_AND_REPLACE'],
+    disallowMultipleUpdateValues: true,
+    flatFindKeys: [
+      {
+        key: 'CollectionProgress',
+        type: 'text'
+      }
+    ],
+    updateValueFields: [
+      {
+        key: 'CollectionProgress',
+        type: 'select',
+        options: ['ACTIVE', 'PLANNED', 'COMPLETE', 'DEPRECATED', 'INREVIEW', 'NOT PROVIDED', 'PREPRINT', 'SUPERSEDED'],
+        ummRequired: true
+      }
+    ]
+  },
+  {
+    value: 'RELATED_URLS',
+    label: 'Related URLs',
+    ummPropertyKey: 'RelatedUrls',
+    flatFindKeys: [
+      {
+        key: 'Description',
+        type: 'text'
+      },
+      {
+        key: 'URLContentType',
+        type: 'text'
+      },
+      {
+        key: 'Type',
+        type: 'text'
+      },
+      {
+        key: 'Subtype',
+        type: 'text'
+      },
+      {
+        key: 'URL',
+        type: 'text'
+      }
+    ],
+    updateValueFields: [
+      {
+        key: 'Description',
+        type: 'text'
+      },
+      {
+        key: 'URLContentType',
+        type: 'text',
+        ummRequired: true
+      },
+      {
+        key: 'Type',
+        type: 'text',
+        ummRequired: true
+      },
+      {
+        key: 'Subtype',
+        type: 'text'
+      },
+      {
+        key: 'URL',
+        type: 'text',
+        ummRequired: true
+      }
+    ]
   }
 ]
 
@@ -430,14 +508,20 @@ export const getBulkUpdateTypeConfig = (conceptType, typeValue) => (
 )
 
 // Whether updateType is usable with updateField -- every type is usable with every field
-// except FIND_AND_UPDATE_HOME_PAGE_URL, which the docs restrict to DATA_CENTERS only.
+// except FIND_AND_UPDATE_HOME_PAGE_URL, which the docs restrict to DATA_CENTERS only
+// (onlyForFields, on the type), and except a field that restricts itself to a subset of
+// types, e.g. COLLECTION_PROGRESS limiting itself to CLEAR_ALL_AND_REPLACE/FIND_AND_REPLACE
+// (allowedUpdateTypes, on the field).
 export const isUpdateTypeAvailableForField = (conceptType, typeValue, fieldValue) => {
-  const typeConfig = getBulkUpdateTypeConfig(conceptType, typeValue)
-  const { onlyForFields } = typeConfig || {}
+  const { onlyForFields } = getBulkUpdateTypeConfig(conceptType, typeValue) || {}
 
-  if (!onlyForFields) return true
+  if (onlyForFields && !onlyForFields.includes(fieldValue)) return false
 
-  return onlyForFields.includes(fieldValue)
+  const { allowedUpdateTypes } = getBulkUpdateFieldConfig(conceptType, fieldValue) || {}
+
+  if (allowedUpdateTypes && !allowedUpdateTypes.includes(typeValue)) return false
+
+  return true
 }
 
 // The query + Table columns BulkActionsSelectedConcepts needs to list a concept type's

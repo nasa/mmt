@@ -279,7 +279,7 @@ const BulkActionsEditPage = () => {
   }
 
   const buildSkeletonJson = (nextFieldConfig, nextTypeConfig) => {
-    const { updateValueFields } = nextFieldConfig || {}
+    const { updateValueFields, disallowMultipleUpdateValues } = nextFieldConfig || {}
     const {
       needsUpdateValue: nextNeedsUpdateValue,
       supportsMultipleUpdateValues: nextSupportsMultiple
@@ -287,7 +287,10 @@ const BulkActionsEditPage = () => {
 
     if (!updateValueFields || !nextNeedsUpdateValue) return '{}'
 
-    return buildUpdateValueJsonSkeleton(updateValueFields, !!nextSupportsMultiple)
+    return buildUpdateValueJsonSkeleton(
+      updateValueFields,
+      !!nextSupportsMultiple && !disallowMultipleUpdateValues
+    )
   }
 
   const resetValues = (nextFieldConfig, nextTypeConfig) => {
@@ -299,6 +302,13 @@ const BulkActionsEditPage = () => {
   const fieldConfig = getBulkUpdateFieldConfig(conceptType, updateField)
   const typeConfig = getBulkUpdateTypeConfig(conceptType, updateType)
   const { needsFindValue, needsUpdateValue, supportsMultipleUpdateValues } = typeConfig || {}
+
+  // A field can opt out of the array-of-entries form even when the selected action type
+  // otherwise allows it (e.g. COLLECTION_PROGRESS's single scalar value) -- see
+  // disallowMultipleUpdateValues in constants/bulkUpdateFields.js.
+  const allowsMultipleUpdateValues = (
+    !!supportsMultipleUpdateValues && !fieldConfig?.disallowMultipleUpdateValues
+  )
 
   const handleFieldChange = (nextField) => {
     setUpdateField(nextField)
@@ -341,7 +351,7 @@ const BulkActionsEditPage = () => {
   if (fieldConfig && needsUpdateValue && !isHomePageUrlType) {
     const updateValueSchema = buildUpdateValueJsonSchema(
       fieldConfig.updateValueFields,
-      !!supportsMultipleUpdateValues
+      allowsMultipleUpdateValues
     )
 
     updateValueJsonErrors = getUpdateValueJsonErrors(updateValueJson, updateValueSchema)
@@ -705,7 +715,7 @@ const BulkActionsEditPage = () => {
                   // types on the same field) reuses that instance and leaks its pending pick.
                   key={`${updateField}-${updateType}`}
                   fieldConfig={fieldConfig}
-                  allowMultiple={!!supportsMultipleUpdateValues}
+                  allowMultiple={allowsMultipleUpdateValues}
                   value={updateValueJson}
                   onChange={setUpdateValueJson}
                 />
@@ -743,7 +753,7 @@ const BulkActionsEditPage = () => {
                 </div>
                 <BulkActionsUpdateValueEditor
                   fields={fieldConfig.updateValueFields}
-                  allowMultiple={!!supportsMultipleUpdateValues}
+                  allowMultiple={allowsMultipleUpdateValues}
                   value={updateValueJson}
                   onChange={setUpdateValueJson}
                 />
