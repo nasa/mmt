@@ -407,6 +407,38 @@ const PublishPreviewHeader = ({ isRevision }) => {
     && derivedConceptType === conceptTypes.Collection
     && !!stagingTargetLabel
 
+  const hasAssociatedGranules = derivedConceptType === conceptTypes.Collection && granuleCount > 0
+
+  const deleteModalMessage = hasAssociatedGranules
+    ? `Are you sure you want to delete this collection? This will cascade to delete the ${granuleCount} ${pluralize('granule', granuleCount)} associated with this collection.`
+    : 'Are you sure you want to delete this record?'
+
+  const deleteModalActions = hasAssociatedGranules
+    ? [
+      {
+        label: 'Cancel',
+        variant: 'secondary',
+        onClick: () => { toggleShowDeleteModal(false) }
+      },
+      {
+        label: 'Delete',
+        variant: 'danger',
+        onClick: handleDelete
+      }
+    ]
+    : [
+      {
+        label: 'No',
+        variant: 'secondary',
+        onClick: () => { toggleShowDeleteModal(false) }
+      },
+      {
+        label: 'Yes',
+        variant: 'primary',
+        onClick: handleDelete
+      }
+    ]
+
   return (
     <>
       <PageHeader
@@ -514,24 +546,11 @@ const PublishPreviewHeader = ({ isRevision }) => {
         title={pageTitle}
       />
       <CustomModal
-        message="Are you sure you want to delete this record?"
+        message={deleteModalMessage}
         show={showDeleteModal}
         size="lg"
         toggleModal={toggleShowDeleteModal}
-        actions={
-          [
-            {
-              label: 'No',
-              variant: 'secondary',
-              onClick: () => { toggleShowDeleteModal(false) }
-            },
-            {
-              label: 'Yes',
-              variant: 'primary',
-              onClick: handleDelete
-            }
-          ]
-        }
+        actions={deleteModalActions}
       />
       <CustomModal
         show={showTagModal}
