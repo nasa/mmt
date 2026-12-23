@@ -293,6 +293,52 @@ const createBulkUpdateMultipleEntriesMock = {
   }
 }
 
+const createBulkUpdateCollectionProgressMock = {
+  request: {
+    query: CREATE_BULK_UPDATE_COLLECTION_TASK,
+    variables: {
+      conceptIds: ['C1-TESTPROV'],
+      providerId: 'TESTPROV',
+      updateField: 'COLLECTION_PROGRESS',
+      updateType: 'CLEAR_ALL_AND_REPLACE',
+      findValue: undefined,
+      updateValue: { CollectionProgress: 'ACTIVE' }
+    }
+  },
+  result: {
+    data: {
+      createBulkUpdateCollectionTask: {
+        taskId: 'BU-4445'
+      }
+    }
+  }
+}
+
+const createBulkUpdateRelatedUrlsMock = {
+  request: {
+    query: CREATE_BULK_UPDATE_COLLECTION_TASK,
+    variables: {
+      conceptIds: ['C1-TESTPROV'],
+      providerId: 'TESTPROV',
+      updateField: 'RELATED_URLS',
+      updateType: 'FIND_AND_REPLACE',
+      findValue: { URL: 'https://example.gov/old' },
+      updateValue: {
+        URL: 'https://example.gov/new',
+        URLContentType: 'DistributionURL',
+        Type: 'GET DATA'
+      }
+    }
+  },
+  result: {
+    data: {
+      createBulkUpdateCollectionTask: {
+        taskId: 'BU-4446'
+      }
+    }
+  }
+}
+
 // Fetches scienceKeywords/locationKeywords for whichever collections are selected,
 // ahead of the actual bulk-update mutation, so the page can warn if an existing
 // DetailedVariable/DetailedLocation value would be lost. Only one collection is selected for most of these.
@@ -2372,6 +2418,144 @@ describe('BulkActionsEditPage component', () => {
       await user.click(submitButton)
 
       expect(await screen.findByText('BU-4441')).toBeInTheDocument()
+    })
+  })
+
+  describe('Collection Progress action type availability', () => {
+    test('only offers Clear All and Replace / Find and Replace as action types', async () => {
+      const { user } = setup()
+
+      await user.click(screen.getByRole('button', { name: 'Select collection' }))
+      await user.selectOptions(screen.getByLabelText('Target Field'), 'COLLECTION_PROGRESS')
+
+      expect(screen.getByRole('option', { name: 'Clear All and Replace' })).toBeInTheDocument()
+      expect(screen.getByRole('option', { name: 'Find and Replace' })).toBeInTheDocument()
+      expect(screen.queryByRole('option', { name: 'Add to Existing' })).not.toBeInTheDocument()
+      expect(screen.queryByRole('option', { name: 'Find and Remove' })).not.toBeInTheDocument()
+      expect(screen.queryByRole('option', { name: 'Find and Update' })).not.toBeInTheDocument()
+      expect(screen.queryByRole('option', { name: 'Find and Update Home Page URL' })).not.toBeInTheDocument()
+    })
+
+    test('resets the action type when switching to Collection Progress from an action type it does not support', async () => {
+      const { user } = setup()
+
+      await user.click(screen.getByRole('button', { name: 'Select collection' }))
+      await user.selectOptions(screen.getByLabelText('Target Field'), 'DATA_CENTERS')
+      await user.selectOptions(screen.getByLabelText('Action Type'), 'ADD_TO_EXISTING')
+
+      expect(screen.getByLabelText('Action Type')).toHaveValue('ADD_TO_EXISTING')
+
+      await user.selectOptions(screen.getByLabelText('Target Field'), 'COLLECTION_PROGRESS')
+
+      expect(screen.getByLabelText('Action Type')).toHaveValue('')
+    })
+
+    test('prepopulates the updateValue JSON as a flat object, not an array, even though the action type otherwise supports multiple entries', async () => {
+      const { user } = setup()
+
+      await user.click(screen.getByRole('button', { name: 'Select collection' }))
+      await user.selectOptions(screen.getByLabelText('Action Type'), 'CLEAR_ALL_AND_REPLACE')
+      await user.selectOptions(screen.getByLabelText('Target Field'), 'COLLECTION_PROGRESS')
+
+      expect(screen.getByLabelText('updateValue JSON')).toHaveValue(
+        JSON.stringify({ CollectionProgress: '' }, null, 2)
+      )
+    })
+
+    test('submits a flat CollectionProgress object', async () => {
+      const { user } = setup({
+        additionalMocks: [createBulkUpdateCollectionProgressMock]
+      })
+
+      await user.click(screen.getByRole('button', { name: 'Select collection' }))
+      await user.selectOptions(screen.getByLabelText('Action Type'), 'CLEAR_ALL_AND_REPLACE')
+      await user.selectOptions(screen.getByLabelText('Target Field'), 'COLLECTION_PROGRESS')
+
+      await fillUpdateValueJson(user, { CollectionProgress: 'ACTIVE' })
+
+      await user.click(screen.getByRole('button', { name: 'Submit Bulk Action' }))
+
+      expect(await screen.findByText('BU-4445')).toBeInTheDocument()
+    })
+
+    test.each(['CLEAR_ALL_AND_REPLACE', 'FIND_AND_REPLACE'])(
+      'does not tell the user to add more than one entry for %s, since Collection Progress only ever accepts a single value',
+      async (type) => {
+        const { user } = setup()
+
+        await user.click(screen.getByRole('button', { name: 'Select collection' }))
+        await user.selectOptions(screen.getByLabelText('Action Type'), type)
+        await user.selectOptions(screen.getByLabelText('Target Field'), 'COLLECTION_PROGRESS')
+
+        expect(screen.queryByText(/add more than one entry/i)).not.toBeInTheDocument()
+      }
+    )
+
+    test('still tells the user to add more than one entry for Clear All and Replace on a field that supports it', async () => {
+      const { user } = setup()
+
+      await user.click(screen.getByRole('button', { name: 'Select collection' }))
+      await user.selectOptions(screen.getByLabelText('Action Type'), 'CLEAR_ALL_AND_REPLACE')
+      await user.selectOptions(screen.getByLabelText('Target Field'), 'DATA_CENTERS')
+
+      expect(screen.getByText(/add more than one entry to replace with several at once/i)).toBeInTheDocument()
+    })
+  })
+
+  describe('Related URLs field', () => {
+    test('offers every action type except Find and Update Home Page URL', async () => {
+      const { user } = setup()
+
+      await user.click(screen.getByRole('button', { name: 'Select collection' }))
+      await user.selectOptions(screen.getByLabelText('Target Field'), 'RELATED_URLS')
+
+      expect(screen.getByRole('option', { name: 'Add to Existing' })).toBeInTheDocument()
+      expect(screen.getByRole('option', { name: 'Clear All and Replace' })).toBeInTheDocument()
+      expect(screen.getByRole('option', { name: 'Find and Replace' })).toBeInTheDocument()
+      expect(screen.getByRole('option', { name: 'Find and Remove' })).toBeInTheDocument()
+      expect(screen.getByRole('option', { name: 'Find and Update' })).toBeInTheDocument()
+      expect(screen.queryByRole('option', { name: 'Find and Update Home Page URL' })).not.toBeInTheDocument()
+    })
+
+    test('prepopulates the updateValue JSON with the flat Related URL fields', async () => {
+      const { user } = setup()
+
+      await user.click(screen.getByRole('button', { name: 'Select collection' }))
+      await user.selectOptions(screen.getByLabelText('Action Type'), 'FIND_AND_REPLACE')
+      await user.selectOptions(screen.getByLabelText('Target Field'), 'RELATED_URLS')
+
+      // FIND_AND_REPLACE supports multiple entries, so the skeleton is array-wrapped.
+      expect(screen.getByLabelText('updateValue JSON')).toHaveValue(
+        JSON.stringify([{
+          Description: '',
+          URLContentType: '',
+          Type: '',
+          Subtype: '',
+          URL: ''
+        }], null, 2)
+      )
+    })
+
+    test('submits the find and replace values', async () => {
+      const { user } = setup({
+        additionalMocks: [createBulkUpdateRelatedUrlsMock]
+      })
+
+      await user.click(screen.getByRole('button', { name: 'Select collection' }))
+      await user.selectOptions(screen.getByLabelText('Action Type'), 'FIND_AND_REPLACE')
+      await user.selectOptions(screen.getByLabelText('Target Field'), 'RELATED_URLS')
+
+      await user.type(screen.getByLabelText('URL', { selector: '#bulk-actions-find-value_URL' }), 'https://example.gov/old')
+
+      await fillUpdateValueJson(user, {
+        URL: 'https://example.gov/new',
+        URLContentType: 'DistributionURL',
+        Type: 'GET DATA'
+      })
+
+      await user.click(screen.getByRole('button', { name: 'Submit Bulk Action' }))
+
+      expect(await screen.findByText('BU-4446')).toBeInTheDocument()
     })
   })
 

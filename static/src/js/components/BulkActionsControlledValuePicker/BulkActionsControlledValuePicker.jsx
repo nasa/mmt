@@ -1,5 +1,6 @@
 import React, { useMemo } from 'react'
 import PropTypes from 'prop-types'
+import { isEmpty } from 'lodash-es'
 import Alert from 'react-bootstrap/Alert'
 import Col from 'react-bootstrap/Col'
 import Form from 'react-bootstrap/Form'
@@ -11,17 +12,21 @@ import acquisitionInformationUiSchema from '@/js/schemas/uiSchemas/collections/a
 import KeywordPicker from '../KeywordPicker/KeywordPicker'
 import BulkActionsControlledEntryList from '../BulkActionsControlledEntryList/BulkActionsControlledEntryList'
 import CustomMultiSelectWidget from '../CustomMultiSelectWidget/CustomMultiSelectWidget'
+import CustomSelectWidget from '../CustomSelectWidget/CustomSelectWidget'
+import CustomWidgetWrapper from '../CustomWidgetWrapper/CustomWidgetWrapper'
 import PlatformField from '../PlatformField/PlatformField'
 import InstrumentField from '../InstrumentField/InstrumentField'
 import DataCenterField from '../DataCenterField/DataCenterField'
+import useControlledKeywords from '../../hooks/useControlledKeywords'
+import parseCmrResponse from '../../utils/parseCmrResponse'
+import toKebabCase from '../../utils/toKebabCase'
 import { isUnfilledPlaceholder } from '../../utils/stripUnfilledUpdateValueFields'
 
-// CustomMultiSelectWidget needs an rjsf `registry` for two things: `schemaUtils.retrieveSchema`
-// resolves a $ref inside `schema.items`, used only as a fallback when `schema.enum` isn't
-// set directly -- since we always set it directly (Roles' options), returning the schema
-// unchanged is fine. `formContext.focusField`/`setFocusField` is rjsf's form-wide "which
-// field should scroll into view and focus" state; with no multi-field form here to
-// coordinate, `focusField: null` just means this widget never auto-focuses itself.
+// CustomMultiSelectWidget/CustomSelectWidget both need an rjsf `registry` for two things:
+// `schemaUtils.retrieveSchema` resolves a $ref inside `schema.items`, used only as a fallback
+// when `schema.enum`/`selectOptions` isn't set directly, so returning the schema unchanged is
+// fine. `formContext.focusField`/`setFocusField` is rjsf's "which field should auto-focus"
+// state; with no multi-field form here to coordinate, `focusField: null` is a no-op.
 const PASSTHROUGH_REGISTRY = {
   schemaUtils: { retrieveSchema: (schema) => schema },
   formContext: {
@@ -51,6 +56,97 @@ const describeAnySetField = (entry) => (
     ))
     .join(', ')
 )
+
+const RELATED_URL_CMR_FIELDS = {
+  URLContentType: 'url_content_type',
+  Type: 'type',
+  Subtype: 'subtype'
+}
+
+/**
+ * Renders the Related URLs single-entry picker: a plain Description/URL pair
+ */
+const RelatedUrlField = ({ formData, onChange, updateValueFields }) => {
+  const { keywords } = useControlledKeywords('related-urls')
+
+  const isRequired = (key) => (
+    !!updateValueFields.find((field) => field.key === key)?.ummRequired
+  )
+
+  // `[cmrField]`, not a bare string -- see the comment on ENTRY_FIELDS.RELATED_URLS below.
+  // isEmpty guards against `keywords` defaulting to `{}` before the fetch resolves, which
+  // parseCmrResponse can't handle. `.filter(Boolean)` drops branches with no match at this
+  // field (e.g. a Type with no Subtype children), which would otherwise map to `undefined`.
+  const optionsFor = (cmrField) => {
+    if (isEmpty(keywords)) return []
+
+    return parseCmrResponse(keywords, [cmrField]).map(([value]) => value).filter(Boolean)
+  }
+
+  const renderSelect = (key, label, cmrField) => (
+    <div className="mb-3">
+      <CustomSelectWidget
+        id={`bulk-actions-related-url-${toKebabCase(key)}`}
+        label={label}
+        onBlur={() => {}}
+        onChange={
+          (nextValue) => onChange({
+            ...formData,
+            [key]: nextValue ?? ''
+          })
+        }
+        registry={PASSTHROUGH_REGISTRY}
+        required={isRequired(key)}
+        schema={{}}
+        selectOptions={optionsFor(cmrField)}
+        value={formData[key] || null}
+      />
+    </div>
+  )
+
+  const renderText = (key, label) => {
+    const id = `bulk-actions-related-url-${toKebabCase(key)}`
+
+    return (
+      <Row>
+        <Col md={6} className="mb-3">
+          <CustomWidgetWrapper id={id} title={label} required={isRequired(key)}>
+            <Form.Control
+              id={id}
+              type="text"
+              value={formData[key] ?? ''}
+              onChange={
+                ({ target }) => onChange({
+                  ...formData,
+                  [key]: target.value
+                })
+              }
+            />
+          </CustomWidgetWrapper>
+        </Col>
+      </Row>
+    )
+  }
+
+  return (
+    <>
+      {renderText('Description', 'Description')}
+      {renderSelect('URLContentType', 'URL Content Type', RELATED_URL_CMR_FIELDS.URLContentType)}
+      {renderSelect('Type', 'Type', RELATED_URL_CMR_FIELDS.Type)}
+      {renderSelect('Subtype', 'Subtype', RELATED_URL_CMR_FIELDS.Subtype)}
+      {renderText('URL', 'URL')}
+    </>
+  )
+}
+
+RelatedUrlField.propTypes = {
+  formData: PropTypes.shape({}).isRequired,
+  onChange: PropTypes.func.isRequired,
+  updateValueFields: PropTypes.arrayOf(PropTypes.shape({
+    key: PropTypes.string.isRequired,
+    ummRequired: PropTypes.bool
+  })).isRequired
+}
 
 // Config per Platforms/Instruments/Data Centers field: how to render its single-entry
 // picker, how to label one entry, and which keys the picker owns (`pickedKeys`). Anything
@@ -195,6 +291,61 @@ const ENTRY_FIELDS = {
     // a Roles-only pick (a valid partial FIND_AND_UPDATE merge) has nothing to identify it
     // by, so it renders no chip rather than one labeled "Roles: ...".
     identityKeys: ['ShortName', 'LongName']
+  },
+  COLLECTION_PROGRESS: {
+    renderField: ({ formData, onChange, updateValueFields }) => {
+      const { options, ummRequired } = (
+        updateValueFields.find(({ key }) => key === 'CollectionProgress')
+      )
+
+      return (
+        <CustomSelectWidget
+          id="bulk-actions-collection-progress"
+          label="Collection Progress"
+          onBlur={() => {}}
+          onChange={(nextValue) => onChange({ CollectionProgress: nextValue ?? '' })}
+          registry={PASSTHROUGH_REGISTRY}
+          required={!!ummRequired}
+          schema={{ enum: options }}
+          value={formData.CollectionProgress || null}
+        />
+      )
+    },
+    entryLabel: (entry) => entry.CollectionProgress || describeAnySetField(entry),
+    pickedKeys: ['CollectionProgress'],
+    identityKeys: ['CollectionProgress']
+  },
+  // URLContentType/Type/Subtype are KMS-controlled, like Platforms'/Instruments' own fields,
+  // but the real draft form cascades them (each narrows by the others already picked), which
+  // needs rjsf's full registry/idSchema machinery this picker doesn't carry. Each field below
+  // is instead independent, not filtered by sibling picks -- a known simplification, same as
+  // Platforms'/Instruments'/Data Centers' own nested sub-structures above.
+  //
+  // RelatedUrlField feeds each CustomSelectWidget a precomputed `selectOptions` list rather
+  // than using its built-in 'ui:controlled' KMS lookup, because that lookup passes controlName
+  // as a bare string into parseCmrResponse, whose filter.includes(...) does substring matching
+  // on a string (not list membership). Since "url_content_type"/"subtype" both contain "type",
+  // that wrongly also matches the nested Type level, duplicating entries. Passing a one-element
+  // array avoids this, same as PlatformField already does.
+  RELATED_URLS: {
+    renderField: ({ formData, onChange, updateValueFields }) => (
+      <RelatedUrlField
+        formData={formData}
+        onChange={onChange}
+        updateValueFields={updateValueFields}
+      />
+    ),
+    entryLabel: (entry) => {
+      const { URLContentType, Type, URL } = entry
+
+      return [URLContentType, Type, URL].filter(Boolean).join(' > ') || describeAnySetField(entry)
+    },
+    pickedKeys: ['Description', 'URLContentType', 'Type', 'Subtype', 'URL'],
+    // What identifies a Related URL for single-value mode's "is there a pick yet" check --
+    // a URLContentType/Type/Subtype/Description-only pick (a valid partial FIND_AND_UPDATE
+    // merge) has nothing to identify it by, so it renders no chip rather than one labeled by
+    // whatever else happens to be set.
+    identityKeys: ['URL']
   }
 }
 
