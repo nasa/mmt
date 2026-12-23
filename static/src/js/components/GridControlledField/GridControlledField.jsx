@@ -146,9 +146,15 @@ const GridControlledField = (props) => {
     Object.values(map)
   )
 
-  const sc = retrievedSchema.properties[name]
+  // The object at retrievedSchema.properties[name] is the same reference as
+  // the UMM schema's Type/Subtype definition. Assign a new object instead
+  // of mutating it, so the last row's enum does not stick to every row's
+  // validation.
   if (enums.length > 0) {
-    sc.enum = enums
+    retrievedSchema.properties[name] = {
+      ...retrievedSchema.properties[name],
+      enum: enums
+    }
   }
 
   const childIdSchema = idSchema[name]
