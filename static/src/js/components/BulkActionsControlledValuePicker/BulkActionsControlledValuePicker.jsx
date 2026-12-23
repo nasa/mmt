@@ -13,6 +13,7 @@ import KeywordPicker from '../KeywordPicker/KeywordPicker'
 import BulkActionsControlledEntryList from '../BulkActionsControlledEntryList/BulkActionsControlledEntryList'
 import CustomMultiSelectWidget from '../CustomMultiSelectWidget/CustomMultiSelectWidget'
 import CustomSelectWidget from '../CustomSelectWidget/CustomSelectWidget'
+import CustomWidgetWrapper from '../CustomWidgetWrapper/CustomWidgetWrapper'
 import PlatformField from '../PlatformField/PlatformField'
 import InstrumentField from '../InstrumentField/InstrumentField'
 import DataCenterField from '../DataCenterField/DataCenterField'
@@ -103,25 +104,29 @@ const RelatedUrlField = ({ formData, onChange, updateValueFields }) => {
     </div>
   )
 
-  const renderText = (key, label) => (
-    <Row>
-      <Col md={6} className="mb-3">
-        <Form.Group controlId={`bulk-actions-related-url-${toKebabCase(key)}`}>
-          <Form.Label className="custom-widget-wrapper__label text-gray-700">{label}</Form.Label>
-          <Form.Control
-            type="text"
-            value={formData[key] ?? ''}
-            onChange={
-              ({ target }) => onChange({
-                ...formData,
-                [key]: target.value
-              })
-            }
-          />
-        </Form.Group>
-      </Col>
-    </Row>
-  )
+  const renderText = (key, label) => {
+    const id = `bulk-actions-related-url-${toKebabCase(key)}`
+
+    return (
+      <Row>
+        <Col md={6} className="mb-3">
+          <CustomWidgetWrapper id={id} title={label} required={isRequired(key)}>
+            <Form.Control
+              id={id}
+              type="text"
+              value={formData[key] ?? ''}
+              onChange={
+                ({ target }) => onChange({
+                  ...formData,
+                  [key]: target.value
+                })
+              }
+            />
+          </CustomWidgetWrapper>
+        </Col>
+      </Row>
+    )
+  }
 
   return (
     <>
