@@ -347,8 +347,11 @@ const toolDraftQueryMock = {
 // Builds the refetch response for a save, reflecting the revision and metadata
 // CMR would actually return for that save rather than repeating the stale
 // pre-save draft. `ummMetadataOverrides` should match the fields the test's
-// INGEST_DRAFT mock reports as saved.
-const buildToolDraftRefetchMock = (ummMetadataOverrides = {}) => ({
+// INGEST_DRAFT mock reports as saved. `delay` is for tests asserting on state
+// while a second edit is in flight: this refetch's own [data] effect resets
+// draft/originalDraft to whatever it returns, which would otherwise race that
+// assertion -- an explicit delay keeps it resolving safely after the test checks.
+const buildToolDraftRefetchMock = (ummMetadataOverrides = {}, delay = undefined) => ({
   request: {
     query: conceptTypeDraftQueries.Tool,
     variables: {
@@ -358,6 +361,7 @@ const buildToolDraftRefetchMock = (ummMetadataOverrides = {}) => ({
       }
     }
   },
+  delay,
   result: {
     data: {
       draft: {
@@ -1061,7 +1065,10 @@ describe('MetadataForm', () => {
                 }
               }
             }
-          }, buildToolDraftRefetchMock({ Name: 'Test Name' })]
+          // This test asserts hasPendingChanges stays true after the save in-flight
+          // edit; without a delay here, this refetch's own [data] effect can resolve
+          // first and reset draft/originalDraft out from under that assertion.
+          }, buildToolDraftRefetchMock({ Name: 'Test Name' }, 1000)]
         })
 
         const nameField = await screen.findByRole('textbox', { name: 'Name' })
@@ -1090,6 +1097,65 @@ describe('MetadataForm', () => {
         expect(FormNavigation).toHaveBeenLastCalledWith(expect.objectContaining({
           hasPendingChanges: true
         }), {})
+      })
+    })
+
+    describe('when the cached draft entry is already null before saving', () => {
+      test('does not throw reading its ref, since a transient CMR-lag fetch can leave it that way', async () => {
+        const navigateSpy = vi.fn()
+        vi.spyOn(router, 'useNavigate').mockImplementation(() => navigateSpy)
+
+        const { cache, user } = setup({
+          additionalMocks: [{
+            request: {
+              query: INGEST_DRAFT,
+              variables: {
+                conceptType: 'Tool',
+                metadata: {
+                  LongName: 'Long Name',
+                  MetadataSpecification: {
+                    URL: 'https://cdn.earthdata.nasa.gov/umm/tool/v1.1',
+                    Name: 'UMM-T',
+                    Version: '1.1'
+                  }
+                },
+                nativeId: 'MMT_2331e312-cbbc-4e56-9d6f-fe217464be2c',
+                providerId: 'MMT_2',
+                ummVersion: getUmmVersion('Tool')
+              }
+            },
+            result: {
+              data: {
+                ingestDraft: {
+                  conceptId: 'TD1000000-MMT',
+                  revisionId: '3'
+                }
+              }
+            }
+          }, buildToolDraftRefetchMock()]
+        })
+
+        const dropdown = await screen.findByRole('button', { name: 'Save Options' })
+
+        // Force the cached `draft` entry to null directly, as checkForCMRFetchDraftLag
+        // documents CMR can transiently return, without broadcasting the change --
+        // MetadataForm's own state should stay exactly as rendered, so the save below
+        // still ingests the same metadata it displayed. ingestDraftMutation's `update`
+        // then sees this null (not a normalized {__ref}) as the existing cache value.
+        cache.modify({
+          fields: {
+            draft: () => null
+          },
+          broadcast: false
+        })
+
+        await user.click(dropdown)
+
+        const button = screen.getByRole('button', { name: 'Save' })
+        await user.click(button)
+
+        expect(navigateSpy).toHaveBeenCalledTimes(1)
+        expect(navigateSpy).toHaveBeenCalledWith('/drafts/tools/TD1000000-MMT/tool-information?revisionId=3', { replace: true })
       })
     })
 
