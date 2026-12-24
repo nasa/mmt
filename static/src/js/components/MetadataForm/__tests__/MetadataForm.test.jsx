@@ -344,6 +344,34 @@ const toolDraftQueryMock = {
   }
 }
 
+// Builds the refetch response for a save, reflecting the revision and metadata
+// CMR would actually return for that save rather than repeating the stale
+// pre-save draft. `ummMetadataOverrides` should match the fields the test's
+// INGEST_DRAFT mock reports as saved.
+const buildToolDraftRefetchMock = (ummMetadataOverrides = {}) => ({
+  request: {
+    query: conceptTypeDraftQueries.Tool,
+    variables: {
+      params: {
+        conceptId: 'TD1000000-MMT',
+        conceptType: 'Tool'
+      }
+    }
+  },
+  result: {
+    data: {
+      draft: {
+        ...mockDraft,
+        revisionId: '3',
+        ummMetadata: {
+          ...mockDraft.ummMetadata,
+          ...ummMetadataOverrides
+        }
+      }
+    }
+  }
+})
+
 const setup = ({
   additionalMocks = [],
   overrideMocks = false,
@@ -922,7 +950,7 @@ describe('MetadataForm', () => {
                 }
               }
             }
-          }, toolDraftQueryMock]
+          }, buildToolDraftRefetchMock()]
         })
 
         const dropdown = await screen.findByRole('button', { name: 'Save Options' })
@@ -970,7 +998,7 @@ describe('MetadataForm', () => {
                 }
               }
             }
-          }, toolDraftQueryMock]
+          }, buildToolDraftRefetchMock({ Name: 'Test Name' })]
         })
 
         // Make a real, unsaved change so hasPendingChanges is true before saving
@@ -1033,7 +1061,7 @@ describe('MetadataForm', () => {
                 }
               }
             }
-          }, toolDraftQueryMock]
+          }, buildToolDraftRefetchMock({ Name: 'Test Name' })]
         })
 
         const nameField = await screen.findByRole('textbox', { name: 'Name' })
@@ -1195,7 +1223,7 @@ describe('MetadataForm', () => {
                 }
               }
             }
-          }, toolDraftQueryMock]
+          }, buildToolDraftRefetchMock()]
         })
 
         const button = await screen.findByRole('button', { name: 'Save & Continue' })
@@ -1241,7 +1269,7 @@ describe('MetadataForm', () => {
                 }
               }
             }
-          }, toolDraftQueryMock]
+          }, buildToolDraftRefetchMock()]
         })
 
         const dropdown = await screen.findByRole('button', { name: 'Save Options' })

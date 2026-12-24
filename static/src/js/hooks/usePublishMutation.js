@@ -11,6 +11,8 @@ const usePublishMutation = (queryName) => {
   const [loading, setLoading] = useState()
   const [publishDraft, setPublishDraft] = useState()
 
+  const { conceptId } = useParams()
+
   const [publishDraftMutation] = useMutation(PUBLISH_DRAFT, {
     update: (cache) => {
       cache.modify({
@@ -20,13 +22,29 @@ const usePublishMutation = (queryName) => {
           // Remove the list of published concepts from the cache. This ensures that if the user returns to the list page they will see the correct data.
           [queryName]: () => {},
           // Remove the list of published concept from the cache. This ensures that if the user returns to the preview page they will see the correct data.
-          [getHumanizedNameFromTypeParam(queryName)]: () => {}
-        }
+          [getHumanizedNameFromTypeParam(queryName)]: () => {},
+          // Evict the now-published draft's cache entry too, so navigating back to
+          // its edit/preview page after publishing refetches the published revision
+          // instead of showing the pre-publish one. `broadcast: false` keeps this
+          // from notifying MetadataForm/MetadataFormPageHeader's still-mounted
+          // useSuspenseQuery while they're navigating away -- that live refetch is
+          // the CMR-indexing-lag race this hook's callers were written to avoid.
+          // A later, fresh mount (e.g. browser Back) just finds the cache empty and
+          // fetches over the network as normal.
+          draft(existingDraftRef, { DELETE }) {
+            const { __ref: draftRef = '' } = existingDraftRef || {}
+
+            if (draftRef.includes(conceptId)) {
+              return DELETE
+            }
+
+            return existingDraftRef
+          }
+        },
+        broadcast: false
       })
     }
   })
-
-  const { conceptId } = useParams()
 
   const publishMutation = useCallback(async (
     conceptType,
