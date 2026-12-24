@@ -45,7 +45,6 @@ const MetadataFormPageHeader = () => {
   })
 
   const { draft = {} } = data
-  // Remove || {} in MMT-4070
   const { previewMetadata = {}, providerId } = draft || {}
   const { pageTitle } = previewMetadata
 

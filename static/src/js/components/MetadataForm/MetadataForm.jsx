@@ -115,6 +115,11 @@ const MetadataForm = () => {
   // meantime and skip clearing hasFormDataChangedRef.
   const editGenerationRef = useRef(0)
 
+  // The save type passed to the most recent handleSave call. Read inside
+  // ingestDraftMutation's cache `update` callback below, which is bound once
+  // by useMutation and has no other way to see which save button was clicked.
+  const saveTypeRef = useRef(null)
+
   // Compare normalized (empty-property-stripped) copies, since `@rjsf/core`
   // can leave behind empty properties (e.g. typing into a field, then
   // deleting it) that make the raw draft and originalDraft objects unequal
@@ -142,7 +147,13 @@ const MetadataForm = () => {
           // Remove the list of drafts from the cache. This ensures that if the user returns to the list page they will see the correct data.
           drafts: () => {},
           draft(existingDraftsRef, { DELETE }) {
-            // Examine need for || {} in MMT-4070
+            // Skip on publish: this page navigates away once publish completes, and
+            // forcing a draft refetch here races the publish mutation and CMR's
+            // indexing lag, intermittently returning draft: null. See MMT-4070.
+            if (saveTypeRef.current === saveTypes.saveAndPublish) {
+              return existingDraftsRef
+            }
+
             const { __ref: draftRef = '' } = existingDraftsRef || {}
 
             // If the ref includes this conceptId, delete it to force a refetch of the data
@@ -232,6 +243,8 @@ const MetadataForm = () => {
   }
 
   const handleSave = (type) => {
+    saveTypeRef.current = type
+
     // Snapshot the edit count - the user may edit again before this resolves.
     const submittedGeneration = editGenerationRef.current
 
