@@ -149,7 +149,7 @@ const MetadataForm = () => {
           draft(existingDraftsRef, { DELETE }) {
             // Skip on publish: this page navigates away once publish completes, and
             // forcing a draft refetch here races the publish mutation and CMR's
-            // indexing lag, intermittently returning draft: null. See MMT-4070.
+            // indexing lag, intermittently returning draft: null.
             if (saveTypeRef.current === saveTypes.saveAndPublish) {
               return existingDraftsRef
             }

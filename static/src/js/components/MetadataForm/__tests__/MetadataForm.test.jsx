@@ -381,7 +381,7 @@ const setup = ({
   // normalizes Draft objects to a `{ __ref }` the same way production does.
   // MockedProvider's own default cache has no typePolicies and would store
   // Draft responses inline, masking any bug in ingestDraftMutation's
-  // cache.modify (MMT-4070).
+  // cache.modify.
   const cache = new InMemoryCache({
     typePolicies: {
       Draft: {
@@ -1403,7 +1403,7 @@ describe('MetadataForm', () => {
         expect(navigateSpy).toHaveBeenCalledWith('/tools/T1000000-MMT')
       })
 
-      test('does not evict the cached draft query, which would otherwise race the publish mutation and intermittently return draft: null (MMT-4070)', async () => {
+      test('does not evict the cached draft query, which would otherwise race the publish mutation and intermittently return draft: null', async () => {
         const navigateSpy = vi.fn()
         vi.spyOn(router, 'useNavigate').mockImplementation(() => navigateSpy)
 
