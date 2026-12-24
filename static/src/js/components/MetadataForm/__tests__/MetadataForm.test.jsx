@@ -324,6 +324,26 @@ const mockDraft = {
   __typename: 'Draft'
 }
 
+// A non-publish save evicts this query's cache entry (see ingestDraftMutation's
+// `update` in MetadataForm.jsx), so the active useSuspenseQuery immediately
+// refetches it. Tests exercising that flow need a second copy of this mock.
+const toolDraftQueryMock = {
+  request: {
+    query: conceptTypeDraftQueries.Tool,
+    variables: {
+      params: {
+        conceptId: 'TD1000000-MMT',
+        conceptType: 'Tool'
+      }
+    }
+  },
+  result: {
+    data: {
+      draft: mockDraft
+    }
+  }
+}
+
 const setup = ({
   additionalMocks = [],
   overrideMocks = false,
@@ -358,22 +378,7 @@ const setup = ({
         }
       }
     }
-  }, {
-    request: {
-      query: conceptTypeDraftQueries.Tool,
-      variables: {
-        params: {
-          conceptId: 'TD1000000-MMT',
-          conceptType: 'Tool'
-        }
-      }
-    },
-    result: {
-      data: {
-        draft: mockDraft
-      }
-    }
-  }, ...additionalMocks]
+  }, toolDraftQueryMock, ...additionalMocks]
 
   const user = userEvent.setup()
 
@@ -917,7 +922,7 @@ describe('MetadataForm', () => {
                 }
               }
             }
-          }]
+          }, toolDraftQueryMock]
         })
 
         const dropdown = await screen.findByRole('button', { name: 'Save Options' })
@@ -965,7 +970,7 @@ describe('MetadataForm', () => {
                 }
               }
             }
-          }]
+          }, toolDraftQueryMock]
         })
 
         // Make a real, unsaved change so hasPendingChanges is true before saving
@@ -1028,7 +1033,7 @@ describe('MetadataForm', () => {
                 }
               }
             }
-          }]
+          }, toolDraftQueryMock]
         })
 
         const nameField = await screen.findByRole('textbox', { name: 'Name' })
@@ -1190,7 +1195,7 @@ describe('MetadataForm', () => {
                 }
               }
             }
-          }]
+          }, toolDraftQueryMock]
         })
 
         const button = await screen.findByRole('button', { name: 'Save & Continue' })
@@ -1236,7 +1241,7 @@ describe('MetadataForm', () => {
                 }
               }
             }
-          }]
+          }, toolDraftQueryMock]
         })
 
         const dropdown = await screen.findByRole('button', { name: 'Save Options' })
