@@ -153,6 +153,11 @@ const MetadataForm = () => {
 
     checkForCMRFetchDraftLag(cmrRetrievedRevisionId, revisionIdAtIngest)
 
+    // A later fetch of this same query (e.g. the refetch forced by a save's own
+    // cache eviction) can land while the user has unsaved edits in flight. Syncing
+    // draft/originalDraft from it then would silently overwrite that unsaved work.
+    if (hasFormDataChangedRef.current) return
+
     setOriginalDraft(fetchedDraft)
     setDraft(fetchedDraft)
   }, [data])

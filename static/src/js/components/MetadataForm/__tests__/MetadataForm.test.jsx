@@ -347,11 +347,8 @@ const toolDraftQueryMock = {
 // Builds the refetch response for a save, reflecting the revision and metadata
 // CMR would actually return for that save rather than repeating the stale
 // pre-save draft. `ummMetadataOverrides` should match the fields the test's
-// INGEST_DRAFT mock reports as saved. `delay` is for tests asserting on state
-// while a second edit is in flight: this refetch's own [data] effect resets
-// draft/originalDraft to whatever it returns, which would otherwise race that
-// assertion -- an explicit delay keeps it resolving safely after the test checks.
-const buildToolDraftRefetchMock = (ummMetadataOverrides = {}, delay = undefined) => ({
+// INGEST_DRAFT mock reports as saved.
+const buildToolDraftRefetchMock = (ummMetadataOverrides = {}) => ({
   request: {
     query: conceptTypeDraftQueries.Tool,
     variables: {
@@ -361,7 +358,6 @@ const buildToolDraftRefetchMock = (ummMetadataOverrides = {}, delay = undefined)
       }
     }
   },
-  delay,
   result: {
     data: {
       draft: {
@@ -1030,11 +1026,11 @@ describe('MetadataForm', () => {
         })
       })
 
-      test('keeps hasPendingChanges true if the user edits again while the save is still in flight', async () => {
+      test('keeps hasPendingChanges true if the user edits again while the save is still in flight, even once the resulting draft refetch resolves', async () => {
         const navigateSpy = vi.fn()
         vi.spyOn(router, 'useNavigate').mockImplementation(() => navigateSpy)
 
-        const { user } = setup({
+        const { cache, user } = setup({
           additionalMocks: [{
             request: {
               query: INGEST_DRAFT,
@@ -1065,10 +1061,7 @@ describe('MetadataForm', () => {
                 }
               }
             }
-          // This test asserts hasPendingChanges stays true after the save in-flight
-          // edit; without a delay here, this refetch's own [data] effect can resolve
-          // first and reset draft/originalDraft out from under that assertion.
-          }, buildToolDraftRefetchMock({ Name: 'Test Name' }, 1000)]
+          }, buildToolDraftRefetchMock({ Name: 'Test Name' })]
         })
 
         const nameField = await screen.findByRole('textbox', { name: 'Name' })
@@ -1094,6 +1087,32 @@ describe('MetadataForm', () => {
 
         // The second edit arrived after the save request was submitted, so it's
         // still genuinely unsaved - hasPendingChanges must not have been cleared.
+        expect(FormNavigation).toHaveBeenLastCalledWith(expect.objectContaining({
+          hasPendingChanges: true
+        }), {})
+
+        // The save's own cache eviction (see ingestDraftMutation's `update` in
+        // MetadataForm.jsx) forces a genuine refetch of this same query. Wait for
+        // that network round trip to actually land in the cache...
+        await waitFor(() => {
+          const cachedResult = cache.readQuery({
+            query: conceptTypeDraftQueries.Tool,
+            variables: {
+              params: {
+                conceptId: 'TD1000000-MMT',
+                conceptType: 'Tool'
+              }
+            }
+          })
+
+          expect(cachedResult.draft.revisionId).toBe('3')
+        })
+
+        // ...then confirm the unsaved EntryTitle edit survived it: MetadataForm's
+        // [data] effect must skip syncing draft/originalDraft from this refetch
+        // while hasFormDataChangedRef is still set, or it would silently overwrite
+        // the in-flight edit with the (EntryTitle-less) refetched draft.
+        expect(entryTitleField).toHaveValue('Z')
         expect(FormNavigation).toHaveBeenLastCalledWith(expect.objectContaining({
           hasPendingChanges: true
         }), {})
