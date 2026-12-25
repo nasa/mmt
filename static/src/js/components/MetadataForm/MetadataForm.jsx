@@ -135,28 +135,7 @@ const MetadataForm = () => {
 
   const [ingestDraftMutation, {
     loading: ingestDraftLoading
-  }] = useMutation(INGEST_DRAFT, {
-    update: (cache) => {
-      cache.modify({
-        fields: {
-          // Remove the list of drafts from the cache. This ensures that if the user returns to the list page they will see the correct data.
-          drafts: () => {},
-          draft(existingDraftsRef, { DELETE }) {
-            // Examine need for || {} in MMT-4070
-            const { __ref: draftRef = '' } = existingDraftsRef || {}
-
-            // If the ref includes this conceptId, delete it to force a refetch of the data
-            if (draftRef.includes(conceptId)) {
-              return DELETE
-            }
-
-            return existingDraftsRef
-          }
-
-        }
-      })
-    }
-  })
+  }] = useMutation(INGEST_DRAFT)
 
   const { data } = useSuspenseQuery(conceptTypeDraftQueries[derivedConceptType], {
     skip: conceptId === 'new',
@@ -173,6 +152,11 @@ const MetadataForm = () => {
     const { revisionId: cmrRetrievedRevisionId } = fetchedDraft || ''
 
     checkForCMRFetchDraftLag(cmrRetrievedRevisionId, revisionIdAtIngest)
+
+    // A later fetch of this same query (e.g. the refetch forced by a save's own
+    // cache eviction) can land while the user has unsaved edits in flight. Syncing
+    // draft/originalDraft from it then would silently overwrite that unsaved work.
+    if (hasFormDataChangedRef.current) return
 
     setOriginalDraft(fetchedDraft)
     setDraft(fetchedDraft)
@@ -243,6 +227,34 @@ const MetadataForm = () => {
         nativeId,
         providerId: fetchedMetadataProviderId || providerId,
         ummVersion: getUmmVersion(derivedConceptType)
+      },
+      // Scoped to this call (not the hook), so a later save started before this
+      // one resolves can't change which cache policy this mutation applies.
+      update: (cache) => {
+        cache.modify({
+          fields: {
+            // Remove the list of drafts from the cache. This ensures that if the user returns to the list page they will see the correct data.
+            drafts: () => {},
+            draft(existingDraftsRef, { DELETE }) {
+              // Skip on publish: this page navigates away once publish completes, and
+              // forcing a draft refetch here races the publish mutation and CMR's
+              // indexing lag, intermittently returning draft: null.
+              if (type === saveTypes.saveAndPublish) {
+                return existingDraftsRef
+              }
+
+              const { __ref: draftRef = '' } = existingDraftsRef || {}
+
+              // If the ref includes this conceptId, delete it to force a refetch of the data
+              if (draftRef.includes(conceptId)) {
+                return DELETE
+              }
+
+              return existingDraftsRef
+            }
+
+          }
+        })
       },
       onCompleted: (mutationData) => {
         const { ingestDraft } = mutationData

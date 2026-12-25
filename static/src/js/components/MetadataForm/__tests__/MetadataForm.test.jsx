@@ -12,6 +12,7 @@ import {
   within
 } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { InMemoryCache } from '@apollo/client'
 import { MockedProvider } from '@apollo/client/testing'
 import {
   MemoryRouter,
@@ -323,6 +324,54 @@ const mockDraft = {
   __typename: 'Draft'
 }
 
+// A non-publish save evicts this query's cache entry (see ingestDraftMutation's
+// `update` in MetadataForm.jsx), so the active useSuspenseQuery immediately
+// refetches it. Tests exercising that flow need a second copy of this mock.
+const toolDraftQueryMock = {
+  request: {
+    query: conceptTypeDraftQueries.Tool,
+    variables: {
+      params: {
+        conceptId: 'TD1000000-MMT',
+        conceptType: 'Tool'
+      }
+    }
+  },
+  result: {
+    data: {
+      draft: mockDraft
+    }
+  }
+}
+
+// Builds the refetch response for a save, reflecting the revision and metadata
+// CMR would actually return for that save rather than repeating the stale
+// pre-save draft. `ummMetadataOverrides` should match the fields the test's
+// INGEST_DRAFT mock reports as saved.
+const buildToolDraftRefetchMock = (ummMetadataOverrides = {}) => ({
+  request: {
+    query: conceptTypeDraftQueries.Tool,
+    variables: {
+      params: {
+        conceptId: 'TD1000000-MMT',
+        conceptType: 'Tool'
+      }
+    }
+  },
+  result: {
+    data: {
+      draft: {
+        ...mockDraft,
+        revisionId: '3',
+        ummMetadata: {
+          ...mockDraft.ummMetadata,
+          ...ummMetadataOverrides
+        }
+      }
+    }
+  }
+})
+
 const setup = ({
   additionalMocks = [],
   overrideMocks = false,
@@ -357,28 +406,29 @@ const setup = ({
         }
       }
     }
-  }, {
-    request: {
-      query: conceptTypeDraftQueries.Tool,
-      variables: {
-        params: {
-          conceptId: 'TD1000000-MMT',
-          conceptType: 'Tool'
-        }
-      }
-    },
-    result: {
-      data: {
-        draft: mockDraft
-      }
-    }
-  }, ...additionalMocks]
+  }, toolDraftQueryMock, ...additionalMocks]
 
   const user = userEvent.setup()
+
+  // Mirrors the Draft keyFields policy in GraphQLProvider.jsx, so the cache
+  // normalizes Draft objects to a `{ __ref }` the same way production does.
+  // MockedProvider's own default cache has no typePolicies and would store
+  // Draft responses inline, masking any bug in ingestDraftMutation's
+  // cache.modify.
+  const cache = new InMemoryCache({
+    typePolicies: {
+      Draft: {
+        keyFields: ({
+          conceptId, revisionId, __typename: typename
+        }) => [typename, conceptId, revisionId].filter(Boolean).join('-')
+      }
+    }
+  })
 
   render(
     <Providers>
       <MockedProvider
+        cache={cache}
         mocks={overrideMocks || mocks}
       >
         <MemoryRouter initialEntries={[pageUrl]}>
@@ -424,6 +474,7 @@ const setup = ({
   )
 
   return {
+    cache,
     user
   }
 }
@@ -899,7 +950,7 @@ describe('MetadataForm', () => {
                 }
               }
             }
-          }]
+          }, buildToolDraftRefetchMock()]
         })
 
         const dropdown = await screen.findByRole('button', { name: 'Save Options' })
@@ -947,7 +998,7 @@ describe('MetadataForm', () => {
                 }
               }
             }
-          }]
+          }, buildToolDraftRefetchMock({ Name: 'Test Name' })]
         })
 
         // Make a real, unsaved change so hasPendingChanges is true before saving
@@ -975,11 +1026,11 @@ describe('MetadataForm', () => {
         })
       })
 
-      test('keeps hasPendingChanges true if the user edits again while the save is still in flight', async () => {
+      test('keeps hasPendingChanges true if the user edits again while the save is still in flight, even once the resulting draft refetch resolves', async () => {
         const navigateSpy = vi.fn()
         vi.spyOn(router, 'useNavigate').mockImplementation(() => navigateSpy)
 
-        const { user } = setup({
+        const { cache, user } = setup({
           additionalMocks: [{
             request: {
               query: INGEST_DRAFT,
@@ -1010,7 +1061,7 @@ describe('MetadataForm', () => {
                 }
               }
             }
-          }]
+          }, buildToolDraftRefetchMock({ Name: 'Test Name' })]
         })
 
         const nameField = await screen.findByRole('textbox', { name: 'Name' })
@@ -1039,6 +1090,91 @@ describe('MetadataForm', () => {
         expect(FormNavigation).toHaveBeenLastCalledWith(expect.objectContaining({
           hasPendingChanges: true
         }), {})
+
+        // The save's own cache eviction (see ingestDraftMutation's `update` in
+        // MetadataForm.jsx) forces a genuine refetch of this same query. Wait for
+        // that network round trip to actually land in the cache...
+        await waitFor(() => {
+          const cachedResult = cache.readQuery({
+            query: conceptTypeDraftQueries.Tool,
+            variables: {
+              params: {
+                conceptId: 'TD1000000-MMT',
+                conceptType: 'Tool'
+              }
+            }
+          })
+
+          expect(cachedResult.draft.revisionId).toBe('3')
+        })
+
+        // ...then confirm the unsaved EntryTitle edit survived it: MetadataForm's
+        // [data] effect must skip syncing draft/originalDraft from this refetch
+        // while hasFormDataChangedRef is still set, or it would silently overwrite
+        // the in-flight edit with the (EntryTitle-less) refetched draft.
+        expect(entryTitleField).toHaveValue('Z')
+        expect(FormNavigation).toHaveBeenLastCalledWith(expect.objectContaining({
+          hasPendingChanges: true
+        }), {})
+      })
+    })
+
+    describe('when the cached draft entry is already null before saving', () => {
+      test('does not throw reading its ref, since a transient CMR-lag fetch can leave it that way', async () => {
+        const navigateSpy = vi.fn()
+        vi.spyOn(router, 'useNavigate').mockImplementation(() => navigateSpy)
+
+        const { cache, user } = setup({
+          additionalMocks: [{
+            request: {
+              query: INGEST_DRAFT,
+              variables: {
+                conceptType: 'Tool',
+                metadata: {
+                  LongName: 'Long Name',
+                  MetadataSpecification: {
+                    URL: 'https://cdn.earthdata.nasa.gov/umm/tool/v1.1',
+                    Name: 'UMM-T',
+                    Version: '1.1'
+                  }
+                },
+                nativeId: 'MMT_2331e312-cbbc-4e56-9d6f-fe217464be2c',
+                providerId: 'MMT_2',
+                ummVersion: getUmmVersion('Tool')
+              }
+            },
+            result: {
+              data: {
+                ingestDraft: {
+                  conceptId: 'TD1000000-MMT',
+                  revisionId: '3'
+                }
+              }
+            }
+          }, buildToolDraftRefetchMock()]
+        })
+
+        const dropdown = await screen.findByRole('button', { name: 'Save Options' })
+
+        // Force the cached `draft` entry to null directly, as checkForCMRFetchDraftLag
+        // documents CMR can transiently return, without broadcasting the change --
+        // MetadataForm's own state should stay exactly as rendered, so the save below
+        // still ingests the same metadata it displayed. ingestDraftMutation's `update`
+        // then sees this null (not a normalized {__ref}) as the existing cache value.
+        cache.modify({
+          fields: {
+            draft: () => null
+          },
+          broadcast: false
+        })
+
+        await user.click(dropdown)
+
+        const button = screen.getByRole('button', { name: 'Save' })
+        await user.click(button)
+
+        expect(navigateSpy).toHaveBeenCalledTimes(1)
+        expect(navigateSpy).toHaveBeenCalledWith('/drafts/tools/TD1000000-MMT/tool-information?revisionId=3', { replace: true })
       })
     })
 
@@ -1172,7 +1308,7 @@ describe('MetadataForm', () => {
                 }
               }
             }
-          }]
+          }, buildToolDraftRefetchMock()]
         })
 
         const button = await screen.findByRole('button', { name: 'Save & Continue' })
@@ -1218,7 +1354,7 @@ describe('MetadataForm', () => {
                 }
               }
             }
-          }]
+          }, buildToolDraftRefetchMock()]
         })
 
         const dropdown = await screen.findByRole('button', { name: 'Save Options' })
@@ -1236,131 +1372,139 @@ describe('MetadataForm', () => {
     })
 
     describe('when the saveType is save and publish', () => {
+      // In order to publish we need to have a valid draft without any errors
+      // otherwise the button will be disabled.
+      const ummMetadata = {
+        Description: 'Mock Description',
+        LongName: 'Long Name',
+        MetadataSpecification: {
+          Name: 'UMM-T',
+          URL: 'https://cdn.earthdata.nasa.gov/umm/tool/v1.2.0',
+          Version: '1.2.0'
+        },
+        Name: 'Mock Name',
+        Organizations: [{
+          LongName: 'CLIVAR and Carbon Hydrographic Data Office',
+          Roles: ['SERVICE PROVIDER'],
+          ShortName: 'CLIVAR/CCHDO',
+          URLValue: 'http://www.bodc.ac.uk/'
+        }],
+        ToolKeywords: [{
+          ToolCategory: 'EARTH SCIENCE SERVICES',
+          ToolSpecificTerm: 'MODEL LOGS',
+          ToolTerm: 'ANCILLARY MODELS',
+          ToolTopic: 'MODELS'
+        }],
+        Type: 'Model',
+        URL: {
+          Subtype: 'MOBILE APP',
+          Type: 'DOWNLOAD SOFTWARE',
+          URLContentType: 'DistributionURL',
+          URLValue: 'mock url'
+        },
+        Version: 'Mock Version'
+      }
+
+      const validMockDraft = {
+        ...mockDraft,
+        ummMetadata
+      }
+
+      const draftQueryMock = {
+        request: {
+          query: conceptTypeDraftQueries.Tool,
+          variables: {
+            params: {
+              conceptId: 'TD1000000-MMT',
+              conceptType: 'Tool'
+            }
+          }
+        },
+        result: {
+          data: {
+            draft: validMockDraft
+          }
+        }
+      }
+
+      const publishMocks = [
+        draftQueryMock,
+        {
+          request: {
+            query: GET_AVAILABLE_PROVIDERS,
+            variables: {
+              params: {
+                limit: 500,
+                // Don't have an easy way to get a real uid into the context here
+                permittedUser: undefined,
+                target: 'PROVIDER_CONTEXT'
+              }
+            }
+          },
+          result: {
+            data: {
+              acls: {
+                items: [{
+                  conceptId: 'mock-id-1',
+                  providerIdentity: {
+                    provider_id: 'MMT_1'
+                  }
+                }, {
+                  conceptId: 'mock-id-2',
+                  providerIdentity: {
+                    provider_id: 'MMT_2'
+                  }
+                }]
+              }
+            }
+          }
+        },
+        {
+          request: {
+            query: INGEST_DRAFT,
+            variables: {
+              conceptType: 'Tool',
+              metadata: ummMetadata,
+              nativeId: 'MMT_2331e312-cbbc-4e56-9d6f-fe217464be2c',
+              providerId: 'MMT_2',
+              ummVersion: getUmmVersion('Tool')
+            }
+          },
+          result: {
+            data: {
+              ingestDraft: {
+                conceptId: 'TD1000000-MMT',
+                revisionId: '1'
+              }
+            }
+          }
+        },
+        {
+          request: {
+            query: PUBLISH_DRAFT,
+            variables: {
+              draftConceptId: 'TD1000000-MMT',
+              nativeId: 'MMT_2331e312-cbbc-4e56-9d6f-fe217464be2c',
+              ummVersion: getUmmVersion('Tool')
+            }
+          },
+          result: {
+            data: {
+              publishDraft: {
+                conceptId: 'T1000000-MMT',
+                revisionId: '1'
+              }
+            }
+          }
+        }
+      ]
+
       test('it should save the draft and call publish', async () => {
         const navigateSpy = vi.fn()
         vi.spyOn(router, 'useNavigate').mockImplementation(() => navigateSpy)
 
-        // In order to publish we need to have a valid draft without any errors otherwise
-        // the button will be disabled.
-        const ummMetadata = {
-          Description: 'Mock Description',
-          LongName: 'Long Name',
-          MetadataSpecification: {
-            Name: 'UMM-T',
-            URL: 'https://cdn.earthdata.nasa.gov/umm/tool/v1.2.0',
-            Version: '1.2.0'
-          },
-          Name: 'Mock Name',
-          Organizations: [{
-            LongName: 'CLIVAR and Carbon Hydrographic Data Office',
-            Roles: ['SERVICE PROVIDER'],
-            ShortName: 'CLIVAR/CCHDO',
-            URLValue: 'http://www.bodc.ac.uk/'
-          }],
-          ToolKeywords: [{
-            ToolCategory: 'EARTH SCIENCE SERVICES',
-            ToolSpecificTerm: 'MODEL LOGS',
-            ToolTerm: 'ANCILLARY MODELS',
-            ToolTopic: 'MODELS'
-          }],
-          Type: 'Model',
-          URL: {
-            Subtype: 'MOBILE APP',
-            Type: 'DOWNLOAD SOFTWARE',
-            URLContentType: 'DistributionURL',
-            URLValue: 'mock url'
-          },
-          Version: 'Mock Version'
-        }
-
-        const validMockDraft = {
-          ...mockDraft,
-          ummMetadata
-        }
-
         const { user } = setup({
-          overrideMocks: [{
-            request: {
-              query: conceptTypeDraftQueries.Tool,
-              variables: {
-                params: {
-                  conceptId: 'TD1000000-MMT',
-                  conceptType: 'Tool'
-                }
-              }
-            },
-            result: {
-              data: {
-                draft: validMockDraft
-              }
-            }
-          }, {
-            request: {
-              query: GET_AVAILABLE_PROVIDERS,
-              variables: {
-                params: {
-                  limit: 500,
-                  // Don't have an easy way to get a real uid into the context here
-                  permittedUser: undefined,
-                  target: 'PROVIDER_CONTEXT'
-                }
-              }
-            },
-            result: {
-              data: {
-                acls: {
-                  items: [{
-                    conceptId: 'mock-id-1',
-                    providerIdentity: {
-                      provider_id: 'MMT_1'
-                    }
-                  }, {
-                    conceptId: 'mock-id-2',
-                    providerIdentity: {
-                      provider_id: 'MMT_2'
-                    }
-                  }]
-                }
-              }
-            }
-          },
-          {
-            request: {
-              query: INGEST_DRAFT,
-              variables: {
-                conceptType: 'Tool',
-                metadata: ummMetadata,
-                nativeId: 'MMT_2331e312-cbbc-4e56-9d6f-fe217464be2c',
-                providerId: 'MMT_2',
-                ummVersion: getUmmVersion('Tool')
-              }
-            },
-            result: {
-              data: {
-                ingestDraft: {
-                  conceptId: 'TD1000000-MMT',
-                  revisionId: '1'
-                }
-              }
-            }
-          }, {
-            request: {
-              query: PUBLISH_DRAFT,
-              variables: {
-                draftConceptId: 'TD1000000-MMT',
-                nativeId: 'MMT_2331e312-cbbc-4e56-9d6f-fe217464be2c',
-                ummVersion: getUmmVersion('Tool')
-              }
-            },
-            result: {
-              data: {
-                publishDraft: {
-                  conceptId: 'T1000000-MMT',
-                  revisionId: '1'
-                }
-              }
-            }
-          }]
+          overrideMocks: publishMocks
         })
 
         const dropdown = await screen.findByRole('button', { name: 'Save Options' })
@@ -1375,6 +1519,38 @@ describe('MetadataForm', () => {
         }, { timeout: 5000 })
 
         expect(navigateSpy).toHaveBeenCalledWith('/tools/T1000000-MMT')
+      })
+
+      test('does not evict the cached draft query, which would otherwise race the publish mutation and intermittently return draft: null', async () => {
+        const navigateSpy = vi.fn()
+        vi.spyOn(router, 'useNavigate').mockImplementation(() => navigateSpy)
+
+        const { cache, user } = setup({
+          overrideMocks: publishMocks
+        })
+
+        const dropdown = await screen.findByRole('button', { name: 'Save Options' })
+
+        await user.click(dropdown)
+
+        const button = screen.getByRole('button', { name: 'Save & Publish' })
+        await user.click(button)
+
+        await waitFor(() => {
+          expect(navigateSpy).toHaveBeenCalledTimes(1)
+        }, { timeout: 5000 })
+
+        // Only one mocked response exists for the draft query, so the only way
+        // this read can still succeed is if ingestDraftMutation's cache update
+        // left the original entry in place instead of evicting it to force a
+        // (racy) refetch.
+        const cachedResult = cache.readQuery({
+          query: draftQueryMock.request.query,
+          variables: draftQueryMock.request.variables
+        })
+
+        expect(cachedResult.draft).not.toBeNull()
+        expect(cachedResult.draft.conceptId).toBe('TD1000000-MMT')
       })
     })
 
