@@ -4,7 +4,7 @@ import { useParams } from 'react-router'
 import { useSuspenseQuery } from '@apollo/client'
 import Col from 'react-bootstrap/Col'
 import Container from 'react-bootstrap/Container'
-import React from 'react'
+import React, { useState } from 'react'
 import Row from 'react-bootstrap/Row'
 import validator from '@rjsf/validator-ajv8'
 
@@ -16,6 +16,7 @@ import PreviewProgress from '../PreviewProgress/PreviewProgress'
 
 import getConceptTypeByDraftConceptId from '../../utils/getConceptTypeByDraftConceptId'
 import getUmmSchema from '../../utils/getUmmSchema'
+import { wasRecentlyPublished } from '../../utils/recentlyPublishedDrafts'
 
 import conceptTypeDraftQueries from '../../constants/conceptTypeDraftQueries'
 
@@ -35,7 +36,14 @@ const DraftPreview = () => {
 
   const derivedConceptType = getConceptTypeByDraftConceptId(conceptId)
 
+  // Snapshot once per mount: a publish just before this mount (e.g. from this
+  // same draft, or browser Back after one) leaves the cached draft holding the
+  // pre-publish revision, so this one read needs to bypass it and hit the
+  // network instead.
+  const [forceNetworkFetch] = useState(() => wasRecentlyPublished(conceptId))
+
   const { data } = useSuspenseQuery(conceptTypeDraftQueries[derivedConceptType], {
+    fetchPolicy: forceNetworkFetch ? 'network-only' : undefined,
     variables: {
       params: {
         conceptId,

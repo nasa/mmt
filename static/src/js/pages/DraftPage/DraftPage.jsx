@@ -17,6 +17,7 @@ import getConceptTypeByDraftConceptId from '@/js/utils/getConceptTypeByDraftConc
 import createTemplate from '@/js/utils/createTemplate'
 import errorLogger from '@/js/utils/errorLogger'
 import getUmmSchema from '@/js/utils/getUmmSchema'
+import { wasRecentlyPublished } from '@/js/utils/recentlyPublishedDrafts'
 
 import useMMTCookie from '@/js/hooks/useMMTCookie'
 import useNotificationsContext from '@/js/hooks/useNotificationsContext'
@@ -76,7 +77,14 @@ const DraftPageHeader = () => {
     setShowDeleteModal(nextState)
   }
 
+  // Snapshot once per mount: a publish just before this mount (e.g. from this
+  // same page, or browser Back after one) leaves the cached draft holding the
+  // pre-publish revision, so this one read needs to bypass it and hit the
+  // network instead.
+  const [forceNetworkFetch] = useState(() => wasRecentlyPublished(conceptId))
+
   const { data } = useSuspenseQuery(conceptTypeDraftQueries[derivedConceptType], {
+    fetchPolicy: forceNetworkFetch ? 'network-only' : undefined,
     variables: {
       params: {
         conceptId,

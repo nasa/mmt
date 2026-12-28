@@ -5,6 +5,7 @@ import { PUBLISH_DRAFT } from '../operations/mutations/publishDraft'
 
 import getUmmVersion from '../utils/getUmmVersion'
 import getHumanizedNameFromTypeParam from '../utils/getHumanizedNameFromTypeParam'
+import { markRecentlyPublished } from '../utils/recentlyPublishedDrafts'
 
 const usePublishMutation = (queryName) => {
   const [error, setError] = useState()
@@ -52,6 +53,17 @@ const usePublishMutation = (queryName) => {
         const { publishDraft: publishedDraftResponse } = getPublishedData
         setPublishDraft(publishedDraftResponse)
         setLoading(false)
+
+        // The cached draft entry for conceptId still holds the pre-publish
+        // revision, and evicting it here can't be done safely: MetadataForm/
+        // MetadataFormPageHeader (or DraftPage's own header/preview) are still
+        // mounted and subscribed to that same query at this point, so evicting
+        // now would broadcast immediately, triggering a live refetch that races
+        // CMR's indexing lag -- the exact bug this hook was written to avoid.
+        // Marking it here instead lets each of those queries force a network
+        // fetch the next time it mounts, with no assumption about when (or
+        // whether) this publish's navigation actually unmounts them.
+        markRecentlyPublished(conceptId)
       },
       onError: (getError) => {
         setLoading(true)

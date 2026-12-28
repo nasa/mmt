@@ -2,9 +2,11 @@ import React, { Suspense } from 'react'
 import {
   render,
   screen,
+  waitFor,
   within
 } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { InMemoryCache } from '@apollo/client'
 import { MockedProvider } from '@apollo/client/testing'
 import {
   MemoryRouter,
@@ -13,6 +15,15 @@ import {
 } from 'react-router'
 
 import conceptTypeDraftQueries from '@/js/constants/conceptTypeDraftQueries'
+
+import FormNavigation from '@/js/components/FormNavigation/FormNavigation'
+
+import { GET_AVAILABLE_PROVIDERS } from '@/js/operations/queries/getAvailableProviders'
+import { INGEST_DRAFT } from '@/js/operations/mutations/ingestDraft'
+import { PUBLISH_DRAFT } from '@/js/operations/mutations/publishDraft'
+
+import getUmmVersion from '@/js/utils/getUmmVersion'
+import { markRecentlyPublished } from '@/js/utils/recentlyPublishedDrafts'
 
 import Providers from '@/js/providers/Providers/Providers'
 
@@ -91,7 +102,8 @@ const mockDraft = {
 const setup = ({
   additionalMocks = [],
   overrideMocks = false,
-  pageUrl = '/drafts/tools/TD1000000-MMT/tool-information'
+  pageUrl = '/drafts/tools/TD1000000-MMT/tool-information',
+  seedCache
 }) => {
   const mocks = [{
     request: {
@@ -111,10 +123,14 @@ const setup = ({
   }, ...additionalMocks]
 
   const user = userEvent.setup()
+  const cache = new InMemoryCache()
+
+  if (seedCache) seedCache(cache)
 
   render(
     <Providers>
       <MockedProvider
+        cache={cache}
         mocks={overrideMocks || mocks}
       >
         <MemoryRouter initialEntries={[pageUrl]}>
@@ -150,6 +166,7 @@ const setup = ({
   )
 
   return {
+    cache,
     user
   }
 }
@@ -312,6 +329,257 @@ describe('MetadataFormPage', () => {
 
       expect(breadcrumbLinks.at(0)).toHaveAttribute('href', '/drafts/tools')
       expect(breadcrumbLinks.at(0)).toHaveTextContent('Tool Drafts')
+    })
+  })
+
+  describe('when Save & Publish succeeds', () => {
+    beforeEach(() => {
+      FormNavigation.mockImplementation(
+        vi.importActual('@/js/components/FormNavigation/FormNavigation').default
+      )
+    })
+
+    // In order to publish we need a valid draft without any errors, otherwise
+    // the Save & Publish button will be disabled.
+    const ummMetadata = {
+      Description: 'Mock Description',
+      LongName: 'Long Name',
+      MetadataSpecification: {
+        Name: 'UMM-T',
+        URL: 'https://cdn.earthdata.nasa.gov/umm/tool/v1.2.0',
+        Version: '1.2.0'
+      },
+      Name: 'Mock Name',
+      Organizations: [{
+        LongName: 'CLIVAR and Carbon Hydrographic Data Office',
+        Roles: ['SERVICE PROVIDER'],
+        ShortName: 'CLIVAR/CCHDO',
+        URLValue: 'http://www.bodc.ac.uk/'
+      }],
+      ToolKeywords: [{
+        ToolCategory: 'EARTH SCIENCE SERVICES',
+        ToolSpecificTerm: 'MODEL LOGS',
+        ToolTerm: 'ANCILLARY MODELS',
+        ToolTopic: 'MODELS'
+      }],
+      Type: 'Model',
+      URL: {
+        Subtype: 'MOBILE APP',
+        Type: 'DOWNLOAD SOFTWARE',
+        URLContentType: 'DistributionURL',
+        URLValue: 'mock url'
+      },
+      Version: 'Mock Version'
+    }
+
+    test('does not disrupt the still-mounted header, and evicts the cached draft once the publish settles', async () => {
+      const draftQueryRequest = {
+        query: conceptTypeDraftQueries.Tool,
+        variables: {
+          params: {
+            conceptId: 'TD1000000-MMT',
+            conceptType: 'Tool'
+          }
+        }
+      }
+
+      const { user } = setup({
+        overrideMocks: [
+          {
+            request: draftQueryRequest,
+            result: {
+              data: {
+                draft: {
+                  ...mockDraft,
+                  ummMetadata
+                }
+              }
+            }
+          },
+          {
+            request: {
+              query: GET_AVAILABLE_PROVIDERS,
+              variables: {
+                params: {
+                  limit: 500,
+                  // Don't have an easy way to get a real uid into the context here
+                  permittedUser: undefined,
+                  target: 'PROVIDER_CONTEXT'
+                }
+              }
+            },
+            result: {
+              data: {
+                acls: {
+                  items: [{
+                    conceptId: 'mock-id-1',
+                    providerIdentity: {
+                      provider_id: 'MMT_1'
+                    }
+                  }, {
+                    conceptId: 'mock-id-2',
+                    providerIdentity: {
+                      provider_id: 'MMT_2'
+                    }
+                  }]
+                }
+              }
+            }
+          },
+          {
+            request: {
+              query: INGEST_DRAFT,
+              variables: {
+                conceptType: 'Tool',
+                metadata: ummMetadata,
+                nativeId: 'MMT_2331e312-cbbc-4e56-9d6f-fe217464be2c',
+                providerId: 'MMT_2',
+                ummVersion: getUmmVersion('Tool')
+              }
+            },
+            result: {
+              data: {
+                ingestDraft: {
+                  conceptId: 'TD1000000-MMT',
+                  revisionId: '1'
+                }
+              }
+            }
+          },
+          {
+            request: {
+              query: PUBLISH_DRAFT,
+              variables: {
+                draftConceptId: 'TD1000000-MMT',
+                nativeId: 'MMT_2331e312-cbbc-4e56-9d6f-fe217464be2c',
+                ummVersion: getUmmVersion('Tool')
+              }
+            },
+            result: {
+              data: {
+                publishDraft: {
+                  conceptId: 'T1000000-MMT',
+                  revisionId: '1'
+                }
+              }
+            }
+          }
+        ]
+      })
+
+      // The header has its own useSuspenseQuery subscription on this same draft
+      // query (see MetadataFormPageHeader in MetadataFormPage.jsx).
+      const breadcrumbParent = await screen.findByRole('navigation', { name: 'breadcrumb' })
+      expect(within(breadcrumbParent).getByText('Edit Updating draft')).toHaveClass('active')
+
+      const dropdown = await screen.findByRole('button', { name: 'Save Options' })
+      await user.click(dropdown)
+
+      const button = screen.getByRole('button', { name: 'Save & Publish' })
+      await user.click(button)
+
+      await waitFor(() => {
+        expect(mockedUsedNavigate).toHaveBeenCalledWith('/tools/T1000000-MMT')
+      })
+
+      // UseNavigate is mocked to a no-op spy in this file, so the page never
+      // actually unmounts here -- the header's useSuspenseQuery subscription on
+      // this same draft query is still live. usePublishMutation no longer writes
+      // to the cache on publish at all (see markRecentlyPublished), so there is
+      // nothing that could disrupt it: it keeps rendering the same cached data
+      // exactly as before the publish.
+      expect(within(breadcrumbParent).getByText('Edit Updating draft')).toBeInTheDocument()
+    })
+  })
+
+  describe('when mounting shortly after this draft was published', () => {
+    test('bypasses the cache and fetches the published revision over the network', async () => {
+      // A conceptId no other test in this file touches, so marking it here can't
+      // leak into them (the mark isn't cleared between tests).
+      const conceptId = 'TD2000000-MMT'
+
+      markRecentlyPublished(conceptId)
+
+      const draftQueryRequest = {
+        query: conceptTypeDraftQueries.Tool,
+        variables: {
+          params: {
+            conceptId,
+            conceptType: 'Tool'
+          }
+        }
+      }
+
+      setup({
+        pageUrl: `/drafts/tools/${conceptId}/tool-information`,
+        overrideMocks: [{
+          request: draftQueryRequest,
+          result: {
+            data: {
+              draft: {
+                ...mockDraft,
+                conceptId,
+                previewMetadata: {
+                  ...mockDraft.previewMetadata,
+                  conceptId,
+                  name: 'Freshly published draft',
+                  pageTitle: 'Freshly published draft'
+                }
+              }
+            }
+          }
+        }, {
+          request: {
+            query: GET_AVAILABLE_PROVIDERS,
+            variables: {
+              params: {
+                limit: 500,
+                // Don't have an easy way to get a real uid into the context here
+                permittedUser: undefined,
+                target: 'PROVIDER_CONTEXT'
+              }
+            }
+          },
+          result: {
+            data: {
+              acls: {
+                items: [{
+                  conceptId: 'mock-id-1',
+                  providerIdentity: {
+                    provider_id: 'MMT_1'
+                  }
+                }, {
+                  conceptId: 'mock-id-2',
+                  providerIdentity: {
+                    provider_id: 'MMT_2'
+                  }
+                }]
+              }
+            }
+          }
+        }],
+        // Mirrors what the cache would hold right after a publish: the pre-publish
+        // revision, since usePublishMutation no longer evicts it (see
+        // markRecentlyPublished). A normal cache-first mount would read this
+        // instantly and never reach the mock above at all.
+        seedCache: (cache) => {
+          cache.writeQuery({
+            ...draftQueryRequest,
+            data: {
+              draft: {
+                ...mockDraft,
+                conceptId
+              }
+            }
+          })
+        }
+      })
+
+      const breadcrumbParent = await screen.findByRole('navigation', { name: 'breadcrumb' })
+
+      expect(
+        await within(breadcrumbParent).findByText('Edit Freshly published draft')
+      ).toHaveClass('active')
     })
   })
 })

@@ -1,4 +1,4 @@
-import React, { Suspense } from 'react'
+import React, { Suspense, useState } from 'react'
 
 import { useSuspenseQuery } from '@apollo/client'
 import { useParams } from 'react-router'
@@ -11,6 +11,7 @@ import MetadataForm from '@/js/components/MetadataForm/MetadataForm'
 import Page from '@/js/components/Page/Page'
 import PageHeader from '@/js/components/PageHeader/PageHeader'
 import getConceptTypeByDraftConceptId from '@/js/utils/getConceptTypeByDraftConceptId'
+import { wasRecentlyPublished } from '@/js/utils/recentlyPublishedDrafts'
 import urlValueTypeToConceptTypeStringMap from '@/js/constants/urlValueToConceptStringMap'
 import conceptTypeDraftQueries from '@/js/constants/conceptTypeDraftQueries'
 
@@ -34,8 +35,14 @@ const MetadataFormPageHeader = () => {
     derivedConceptType = urlValueTypeToConceptTypeStringMap[draftType]
   }
 
+  // Snapshot once per mount: a publish just before this mount (e.g. browser Back
+  // after Save & Publish) leaves the cached draft holding the pre-publish
+  // revision, so this one read needs to bypass it and hit the network instead.
+  const [forceNetworkFetch] = useState(() => wasRecentlyPublished(conceptId))
+
   const { data = {} } = useSuspenseQuery(conceptTypeDraftQueries[derivedConceptType], {
     skip: conceptId === 'new',
+    fetchPolicy: forceNetworkFetch ? 'network-only' : undefined,
     variables: {
       params: {
         conceptId,

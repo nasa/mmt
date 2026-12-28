@@ -56,6 +56,7 @@ import getNextFormName from '@/js/utils/getNextFormName'
 import getUiSchema from '@/js/utils/getUiSchema'
 import getUmmSchema from '@/js/utils/getUmmSchema'
 import getUmmVersion from '@/js/utils/getUmmVersion'
+import { wasRecentlyPublished } from '@/js/utils/recentlyPublishedDrafts'
 import removeEmpty from '@/js/utils/removeEmpty'
 import toKebabCase from '@/js/utils/toKebabCase'
 
@@ -137,8 +138,14 @@ const MetadataForm = () => {
     loading: ingestDraftLoading
   }] = useMutation(INGEST_DRAFT)
 
+  // Snapshot once per mount: a publish just before this mount (e.g. browser Back
+  // after Save & Publish) leaves the cached draft holding the pre-publish
+  // revision, so this one read needs to bypass it and hit the network instead.
+  const [forceNetworkFetch] = useState(() => wasRecentlyPublished(conceptId))
+
   const { data } = useSuspenseQuery(conceptTypeDraftQueries[derivedConceptType], {
     skip: conceptId === 'new',
+    fetchPolicy: forceNetworkFetch ? 'network-only' : undefined,
     variables: {
       params: {
         conceptId,
