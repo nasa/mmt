@@ -54,6 +54,7 @@ import UniqueItemsArray from '@/js/components/UniqueItemsArray/UniqueItemsArray'
 import Providers from '@/js/providers/Providers/Providers'
 
 import { GET_AVAILABLE_PROVIDERS } from '@/js/operations/queries/getAvailableProviders'
+import { GET_TOOL_DRAFTS } from '@/js/operations/queries/getToolDrafts'
 import { INGEST_DRAFT } from '@/js/operations/mutations/ingestDraft'
 import { PUBLISH_DRAFT } from '@/js/operations/mutations/publishDraft'
 
@@ -1175,6 +1176,98 @@ describe('MetadataForm', () => {
 
         expect(navigateSpy).toHaveBeenCalledTimes(1)
         expect(navigateSpy).toHaveBeenCalledWith('/drafts/tools/TD1000000-MMT/tool-information?revisionId=3', { replace: true })
+      })
+    })
+
+    describe('when a drafts list is already cached', () => {
+      test('clears it on save, so returning to the list page shows the updated data', async () => {
+        const navigateSpy = vi.fn()
+        vi.spyOn(router, 'useNavigate').mockImplementation(() => navigateSpy)
+
+        const { cache, user } = setup({
+          additionalMocks: [{
+            request: {
+              query: INGEST_DRAFT,
+              variables: {
+                conceptType: 'Tool',
+                metadata: {
+                  LongName: 'Long Name',
+                  MetadataSpecification: {
+                    URL: 'https://cdn.earthdata.nasa.gov/umm/tool/v1.1',
+                    Name: 'UMM-T',
+                    Version: '1.1'
+                  }
+                },
+                nativeId: 'MMT_2331e312-cbbc-4e56-9d6f-fe217464be2c',
+                providerId: 'MMT_2',
+                ummVersion: getUmmVersion('Tool')
+              }
+            },
+            result: {
+              data: {
+                ingestDraft: {
+                  conceptId: 'TD1000000-MMT',
+                  revisionId: '3'
+                }
+              }
+            }
+          }, buildToolDraftRefetchMock()]
+        })
+
+        const draftsListVariables = {
+          params: {
+            conceptType: 'Tool',
+            limit: 5,
+            provider: 'MMT_2',
+            sortKey: ['-revision_date']
+          }
+        }
+
+        // Seed the cache the way the Tool drafts list page would have left it, so
+        // ingestDraftMutation's cache.modify has an actual cached list to clear --
+        // cache.modify can only transform an existing field, not create one.
+        cache.writeQuery({
+          query: GET_TOOL_DRAFTS,
+          variables: draftsListVariables,
+          data: {
+            drafts: {
+              count: 1,
+              items: [{
+                conceptId: 'TD1000000-MMT',
+                providerId: 'MMT_2',
+                revisionDate: '2023-12-08T16:14:28.177Z',
+                ummMetadata: {},
+                previewMetadata: {
+                  name: null,
+                  longName: null,
+                  __typename: 'Tool'
+                },
+                __typename: 'Draft'
+              }]
+            }
+          }
+        })
+
+        const dropdown = await screen.findByRole('button', { name: 'Save Options' })
+        await user.click(dropdown)
+
+        const button = screen.getByRole('button', { name: 'Save' })
+        await user.click(button)
+
+        await waitFor(() => {
+          expect(navigateSpy).toHaveBeenCalledTimes(1)
+        })
+
+        // Cache.modify's `drafts: () => {}` leaves the field incomplete (missing
+        // count/items), so a normal readQuery -- what the list page would do on
+        // mount -- no longer finds a complete cached result and returns null,
+        // forcing that page to refetch instead of showing the stale list.
+        const cachedDraftsList = cache.readQuery({
+          query: GET_TOOL_DRAFTS,
+          variables: draftsListVariables
+        })
+
+        expect(cachedDraftsList).toBeNull()
       })
     })
 
