@@ -270,16 +270,27 @@ const MetadataForm = () => {
         // Update the original draft with the newly saved draft
         setOriginalDraft({
           ...draft,
+          conceptId: savedConceptId,
           name: ummMetadata.Name || ummMetadata.ShortName,
-          longName: ummMetadata.LongName || ummMetadata.EntryTitle
+          longName: ummMetadata.LongName || ummMetadata.EntryTitle,
+          nativeId
         })
 
         // Functional update so a newer edit (made while this mutation was in
         // flight) isn't overwritten by the stale `draft` closed over above.
+        // conceptId/nativeId are applied unconditionally, even with a newer edit
+        // racing in: they're system-managed, not user-edited, so they never
+        // conflict with it. For a brand-new draft, this is the only place
+        // nativeId lands in state if a racing edit makes the [data] effect above
+        // skip its own sync -- without it, the next save would never see this
+        // draft's real nativeId and would ingest a second, separate draft
+        // instead of a new revision of this one.
         setDraft((prevDraft) => ({
           ...prevDraft,
+          conceptId: savedConceptId,
           name: ummMetadata.Name || ummMetadata.ShortName,
-          longName: ummMetadata.LongName || ummMetadata.EntryTitle
+          longName: ummMetadata.LongName || ummMetadata.EntryTitle,
+          nativeId
         }))
 
         // Set savedDraft so the preview page can request the correct version

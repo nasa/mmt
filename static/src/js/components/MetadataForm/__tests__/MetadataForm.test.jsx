@@ -21,6 +21,7 @@ import {
 } from 'react-router'
 import Form from '@rjsf/core'
 import * as router from 'react-router'
+import { v4 as uuidv4 } from 'uuid'
 
 import conceptTypeDraftQueries from '@/js/constants/conceptTypeDraftQueries'
 
@@ -217,6 +218,14 @@ const mockedUsedNavigate = vi.fn()
 vi.mock('react-router', async () => ({
   ...await vi.importActual('react-router'),
   useNavigate: () => mockedUsedNavigate
+}))
+
+// Overrides test-setup.js's plain-function uuid mock with a spy of the same
+// return value, so a test can assert whether a fresh nativeId was generated
+// (existingNativeId was falsy) without needing it to produce a different
+// value each call.
+vi.mock('uuid', () => ({
+  v4: vi.fn(() => 'mock-uuid')
 }))
 
 const visualizationMockDraft = {
@@ -1802,6 +1811,146 @@ describe('MetadataForm', () => {
 
         expect(window.scroll).toHaveBeenCalledTimes(1)
         expect(window.scroll).toHaveBeenCalledWith(0, 0)
+      })
+
+      test('reuses the same nativeId for the next save after a newer edit races the first', async () => {
+        const navigateSpy = vi.fn()
+        vi.spyOn(router, 'useNavigate').mockImplementation(() => navigateSpy)
+
+        const { user } = setup({
+          pageUrl: '/drafts/tools/new',
+          overrideMocks: [{
+            request: {
+              query: GET_AVAILABLE_PROVIDERS,
+              variables: {
+                params: {
+                  limit: 500,
+                  // Don't have an easy way to get a real uid into the context here
+                  permittedUser: undefined,
+                  target: 'PROVIDER_CONTEXT'
+                }
+              }
+            },
+            result: {
+              data: {
+                acls: {
+                  items: [{
+                    conceptId: 'mock-id-1',
+                    providerIdentity: {
+                      provider_id: 'MMT_1'
+                    }
+                  }, {
+                    conceptId: 'mock-id-2',
+                    providerIdentity: {
+                      provider_id: 'MMT_2'
+                    }
+                  }]
+                }
+              }
+            }
+          }, {
+            request: {
+              query: INGEST_DRAFT,
+              variables: {
+                conceptType: 'Tool',
+                metadata: {
+                  ShortName: 'Test Short Name',
+                  EntryTitle: 'Test Title'
+                },
+                nativeId: 'MMT_mock-uuid',
+                providerId: 'MMT_1',
+                ummVersion: getUmmVersion('Tool')
+              }
+            },
+            // Keep the mutation pending, so a second edit can land before
+            // onCompleted runs -- this is what used to leave nativeId unset,
+            // since the suspense-query refetch's own sync skips while a newer
+            // edit is in flight (conceptId stays 'new' here, so that refetch
+            // never even runs -- onCompleted is the only place left to set it).
+            delay: 300,
+            result: {
+              data: {
+                ingestDraft: {
+                  conceptId: 'TD1000000-MMT',
+                  revisionId: '1'
+                }
+              }
+            }
+          }, {
+            request: {
+              query: INGEST_DRAFT,
+              variables: {
+                conceptType: 'Tool',
+                metadata: {
+                  ShortName: 'Test Short NameZ',
+                  EntryTitle: 'Test TitleZ'
+                },
+                // Same nativeId as the first save -- a new revision of the same
+                // draft, not a second, separate one.
+                nativeId: 'MMT_mock-uuid',
+                providerId: 'MMT_1',
+                ummVersion: getUmmVersion('Tool')
+              }
+            },
+            result: {
+              data: {
+                ingestDraft: {
+                  conceptId: 'TD1000000-MMT',
+                  revisionId: '2'
+                }
+              }
+            }
+          }]
+        })
+
+        const shortNameField = await screen.findByRole('textbox', { name: 'ShortName' })
+        await user.type(shortNameField, 'Test Short Name')
+
+        const titleField = await screen.findByRole('textbox', { name: 'EntryTitle' })
+        await user.type(titleField, 'Test Title')
+
+        const dropdown = await screen.findByRole('button', { name: 'Save Options' })
+        await user.click(dropdown)
+
+        const button = screen.getByRole('button', { name: 'Save' })
+        await user.click(button)
+
+        const modal = screen.getByRole('dialog')
+        const modalSubmit = within(modal).getByRole('button', { name: 'Save' })
+        await user.click(modalSubmit)
+
+        // A newer edit arrives while the first save is still in flight.
+        await user.type(shortNameField, 'Z')
+
+        await waitFor(() => {
+          expect(navigateSpy).toHaveBeenCalledWith('/drafts/tools/TD1000000-MMT/tool-information?revisionId=1', { replace: true })
+        })
+
+        uuidv4.mockClear()
+
+        // One more edit, forcing a fresh render of the nativeId expression with
+        // no save in flight. If existingNativeId were still unset, this render
+        // would call uuidv4() again to mint a new one.
+        await user.type(titleField, 'Z')
+
+        expect(uuidv4).not.toHaveBeenCalled()
+
+        // Confirms the fix end-to-end: saving again reuses the exact same
+        // nativeId as the first save (see the second INGEST_DRAFT mock above),
+        // instead of ingesting a second, separate draft.
+        const dropdownAgain = await screen.findByRole('button', { name: 'Save Options' })
+        await user.click(dropdownAgain)
+
+        const buttonAgain = screen.getByRole('button', { name: 'Save' })
+        await user.click(buttonAgain)
+
+        const modalAgain = screen.getByRole('dialog')
+        const modalSubmitAgain = within(modalAgain).getByRole('button', { name: 'Save' })
+        await user.click(modalSubmitAgain)
+
+        await waitFor(() => {
+          expect(navigateSpy).toHaveBeenCalledWith('/drafts/tools/TD1000000-MMT/tool-information?revisionId=2', { replace: true })
+        })
       })
     })
   })
