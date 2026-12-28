@@ -27,6 +27,7 @@ import stageConceptForProduction from '@/js/utils/stageConceptForProduction'
 
 import { getApplicationConfig } from 'sharedUtils/getConfig'
 
+import { DELETE_COLLECTION } from '@/js/operations/mutations/deleteCollection'
 import { DELETE_TOOL } from '@/js/operations/mutations/deleteTool'
 import { INGEST_DRAFT } from '@/js/operations/mutations/ingestDraft'
 import { GET_TOOLS } from '@/js/operations/queries/getTools'
@@ -865,6 +866,90 @@ describe('PublishPreview', () => {
         const viewGranulesButton = screen.getByRole('button', { name: 'View Granules 0' })
         expect(viewGranulesButton).toBeInTheDocument()
         expect(viewGranulesButton).toHaveClass('disabled')
+      })
+    })
+
+    describe('when deleting a collection that has granules', () => {
+      const setupCollectionWithGranules = (additionalMocks = []) => setup({
+        overrideInitialEntries: ['/collections/C1000000-MMT/1'],
+        overridePath: '/collections',
+        overrideMocks: [
+          {
+            request: {
+              query: conceptTypeQueries.Collection,
+              variables: {
+                params: {
+                  conceptId: 'C1000000-MMT'
+                }
+              }
+            },
+            result: {
+              data: {
+                collection: publishCollectionRecord
+              }
+            }
+          },
+          ...additionalMocks
+        ]
+      })
+
+      test('warns that deleting will cascade to the associated granules', async () => {
+        const { user } = setupCollectionWithGranules()
+
+        const deleteButton = await screen.findByRole('button', { name: /Delete/ })
+        await user.click(deleteButton)
+
+        expect(screen.getByText('Are you sure you want to delete this collection? This will cascade to delete the 1 granule associated with this collection.')).toBeInTheDocument()
+        expect(screen.getByRole('button', { name: 'Delete' })).toBeInTheDocument()
+        expect(screen.getByRole('button', { name: 'Cancel' })).toBeInTheDocument()
+      })
+
+      test('clicking Cancel closes the modal without deleting the collection', async () => {
+        const navigateSpy = vi.fn()
+        vi.spyOn(router, 'useNavigate').mockImplementation(() => navigateSpy)
+
+        const { user } = setupCollectionWithGranules()
+
+        const deleteButton = await screen.findByRole('button', { name: /Delete/ })
+        await user.click(deleteButton)
+
+        const cancelButton = screen.getByRole('button', { name: 'Cancel' })
+        await user.click(cancelButton)
+
+        expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+        expect(navigateSpy).toHaveBeenCalledTimes(0)
+      })
+
+      test('clicking Delete deletes the collection and navigates to the /collections page', async () => {
+        const navigateSpy = vi.fn()
+        vi.spyOn(router, 'useNavigate').mockImplementation(() => navigateSpy)
+
+        const { user } = setupCollectionWithGranules([{
+          request: {
+            query: DELETE_COLLECTION,
+            variables: {
+              nativeId: 'mock native id',
+              providerId: 'MMT_2'
+            }
+          },
+          result: {
+            data: {
+              deleteCollection: {
+                conceptId: 'C1000000-MMT',
+                revisionId: '2'
+              }
+            }
+          }
+        }])
+
+        const deleteButton = await screen.findByRole('button', { name: /Delete/ })
+        await user.click(deleteButton)
+
+        const confirmDeleteButton = screen.getByRole('button', { name: 'Delete' })
+        await user.click(confirmDeleteButton)
+
+        expect(navigateSpy).toHaveBeenCalledTimes(1)
+        expect(navigateSpy).toHaveBeenCalledWith('/collections')
       })
     })
   })
