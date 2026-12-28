@@ -363,6 +363,64 @@ describe('GridControlledField', () => {
       })
     })
 
+    describe('when the widget is controlled by another field and the retrieved schema is shared', () => {
+      test('does not mutate the shared leaf schema object in place', async () => {
+        // This Type leaf schema object stands in for a shared schema reference, such
+        // as the one backing both the live form and the Edit JSON modal's validator.
+        const typeSchema = {
+          description: 'A keyword describing the type of the online resource to this resource.',
+          type: 'string',
+          minLength: 1,
+          maxLength: 80
+        }
+
+        const retrieveSchema = vi.fn().mockReturnValue({
+          type: 'object',
+          additionalProperties: false,
+          properties: {
+            URLContentType: { type: 'string' },
+            Type: typeSchema,
+            Subtype: { type: 'string' }
+          }
+        })
+
+        setup(
+          'select',
+          {
+            controlName: 'type',
+            formData: {
+              URLContentType: 'DataCenterURL'
+            },
+            name: 'Type',
+            registry: {
+              formContext: {
+                focusField: '',
+                setFocusField: vi.fn()
+              },
+              schemaUtils: {
+                retrieveSchema
+              }
+            }
+          },
+          {
+            keywords: relatedUrlsKeywords,
+            isLoading: false
+          }
+        )
+
+        // The computed enum must not be written onto the shared schema object
+        // returned by retrieveSchema, since that would corrupt validation
+        // (e.g. in the Edit JSON modal) for every other URLContentType.
+        expect(typeSchema.enum).toBeUndefined()
+
+        expect(CustomSelectWidget).toHaveBeenCalledWith(expect.objectContaining({
+          schema: expect.objectContaining({
+            enum: ['HOME PAGE']
+          })
+        }), {})
+      })
+    })
+
     describe('when the value of the CustomSelectWidget widget is changed', () => {
       test('calls onChange', async () => {
         const { props, user } = setup(
