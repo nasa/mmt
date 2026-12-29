@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import React from 'react'
 
 import { test } from 'vitest'
+import { getApplicationConfig } from 'sharedUtils/getConfig'
 import useControlledKeywords from '../../../hooks/useControlledKeywords'
 
 import parseCmrResponse from '../../../utils/parseCmrResponse'
@@ -13,9 +14,12 @@ import KeywordRecommendations from '../../KeywordRecommendations/KeywordRecommen
 vi.mock('../../KeywordRecommendations/KeywordRecommendations')
 vi.mock('../../../hooks/useControlledKeywords')
 vi.mock('../../../utils/parseCmrResponse')
+vi.mock('sharedUtils/getConfig')
 
-const setup = (overrideProps = {}, includeRecommendedKeywords = false) => {
+const setup = (overrideProps = {}, includeRecommendedKeywords = false, gkrEnabled = true) => {
   const onChange = vi.fn()
+
+  getApplicationConfig.mockReturnValue({ gkrEnabled })
 
   useControlledKeywords.mockReturnValue({
     keywords: [
@@ -635,6 +639,26 @@ describe('when searching for a keyword', () => {
     test('keyword picker is rendered', () => {
       setup({}, true)
       expect(KeywordRecommendations).toHaveBeenCalled()
+    })
+  })
+
+  describe('when GKR is disabled by feature toggle', () => {
+    test('does not render the keyword recommender, even when ui:includeRecommendedKeywords is set', () => {
+      setup({}, true, false)
+
+      expect(KeywordRecommendations).not.toHaveBeenCalled()
+    })
+
+    test('falls back to rendering the added-keywords list', () => {
+      setup({
+        formData: [{
+          ToolCategory: 'EARTH SCIENCE SERVICES',
+          ToolTopic: 'DATA ANALYSIS AND VISUALIZATION',
+          ToolTerm: 'CALIBRATION/VALIDATION'
+        }]
+      }, true, false)
+
+      expect(screen.getByText('EARTH SCIENCE SERVICES > DATA ANALYSIS AND VISUALIZATION > CALIBRATION/VALIDATION')).toBeInTheDocument()
     })
   })
 })

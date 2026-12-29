@@ -2,6 +2,18 @@ import { getApplicationConfig } from '../../../../sharedUtils/getConfig'
 import gkrSendFeedbackResponse from '../__mocks__/gkrSendFeedbackResponse'
 import gkrSendFeedback from '../handler'
 
+vi.mock('../../../../sharedUtils/getConfig', async (importOriginal) => {
+  const actual = await importOriginal()
+
+  return {
+    ...actual,
+    getApplicationConfig: vi.fn(() => ({
+      ...actual.getApplicationConfig(),
+      gkrEnabled: true
+    }))
+  }
+})
+
 describe('gkrSendFeedback', () => {
   test('returns a successful gkr response for issuing a feedback request', async () => {
     const { defaultResponseHeaders } = getApplicationConfig()
@@ -97,5 +109,24 @@ describe('gkrSendFeedback', () => {
 
     expect(response.statusCode).toBe(502)
     expect(JSON.parse(response.body)).toEqual({ error: 'Unable to send keyword feedback' })
+  })
+
+  describe('when GKR is disabled by feature toggle', () => {
+    test('returns a 503 without calling the upstream service', async () => {
+      getApplicationConfig.mockReturnValueOnce({
+        gkrEnabled: false,
+        defaultResponseHeaders: {}
+      })
+
+      global.fetch = vi.fn()
+
+      const response = await gkrSendFeedback({
+        body: '{}',
+        queryStringParameters: { uuid: 'request-id' }
+      })
+
+      expect(response.statusCode).toBe(503)
+      expect(global.fetch).not.toHaveBeenCalled()
+    })
   })
 })

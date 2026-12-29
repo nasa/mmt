@@ -7,6 +7,7 @@ import PropTypes from 'prop-types'
 import { cloneDeep, isEmpty } from 'lodash-es'
 import { Typeahead } from 'react-bootstrap-typeahead'
 import Button from 'react-bootstrap/Button'
+import { getApplicationConfig } from 'sharedUtils/getConfig'
 import buildKeywordPaths from '../../utils/buildKeywordPaths'
 import useControlledKeywords from '../../hooks/useControlledKeywords'
 import useAccessibleEvent from '../../hooks/useAccessibleEvent'
@@ -45,9 +46,11 @@ const KeywordPicker = ({
   schema,
   uiSchema
 }) => {
+  const { gkrEnabled } = getApplicationConfig()
   const { description } = schema
   const title = uiSchema['ui:title']
   const includeRecommendedKeywords = uiSchema['ui:includeRecommendedKeywords'] || false
+  const showRecommendedKeywords = includeRecommendedKeywords && gkrEnabled
   const schemeValues = uiSchema['ui:scheme_values']
   const addButtonLabel = uiSchema['ui:add_button_label'] || 'Add Keyword'
   const selectableParents = uiSchema['ui:selectable_parents'] || false
@@ -461,14 +464,14 @@ const KeywordPicker = ({
         !loading && (
           <>
             {
-              includeRecommendedKeywords && (
+              showRecommendedKeywords && (
                 <KeywordRecommendations formData={formData} onChange={onChange} />
               )
             }
 
             {/* Renders the list of added keywords with a remove button */}
             {
-              !includeRecommendedKeywords && (
+              !showRecommendedKeywords && (
                 <div className="p-3 mb-2 keyword-picker__added-keywords">
                   {
                     Object.values(removeEmpty(formData)).map((item, index) => (
