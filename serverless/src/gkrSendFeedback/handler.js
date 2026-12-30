@@ -7,11 +7,18 @@ import { getApplicationConfig } from '../../../sharedUtils/getConfig'
  * @param {Object} event Details about the HTTP request that it received
  */
 const gkrSendFeedback = async (event) => {
-  const { gkrHost } = getApplicationConfig()
+  const { gkrHost, gkrEnabled, defaultResponseHeaders } = getApplicationConfig()
   const { body } = event
   const { queryStringParameters } = event
   const { uuid } = queryStringParameters
-  const { defaultResponseHeaders } = getApplicationConfig()
+
+  if (!gkrEnabled) {
+    return {
+      headers: defaultResponseHeaders,
+      statusCode: 503,
+      body: JSON.stringify({ error: 'Keyword recommendations are currently disabled' })
+    }
+  }
 
   const url = `${gkrHost}/api/requests/${uuid}`
 

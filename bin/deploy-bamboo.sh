@@ -26,6 +26,7 @@ config="`jq '.application.mmtKeywordManagerClientId = $newValue' --arg newValue 
 config="`jq '.application.cookieDomain = $newValue' --arg newValue $bamboo_COOKIE_DOMAIN <<< $config`"
 config="`jq '.application.displayProdWarning = $newValue' --arg newValue $bamboo_DISPLAY_PROD_WARNING <<< $config`"
 config="`jq '.application.bulkUpdateEnabled = $newValue' --argjson newValue $bamboo_BULK_UPDATE_ENABLED <<< $config`"
+config="`jq '.application.gkrEnabled = $newValue' --argjson newValue $bamboo_GKR_ENABLED <<< $config`"
 config="`jq '.application.tokenValidTime = $newValue' --arg newValue $bamboo_JWT_VALID_TIME <<< $config`"
 config="`jq '.application.analytics.gtmPropertyId = $newValue' --arg newValue $bamboo_GTM_PROPERTY_ID <<< $config`"
 config="`jq '.application.conceptsResultLimit = $newValue' --arg newValue $bamboo_CONCEPTS_RESULT_LIMIT <<< $config`"

@@ -2,6 +2,18 @@ import { getApplicationConfig } from '../../../../sharedUtils/getConfig'
 import gkrResponse from '../__mocks__/gkrKeywordRecommendationsResponse'
 import gkrKeywordRecommendations from '../handler'
 
+vi.mock('../../../../sharedUtils/getConfig', async (importOriginal) => {
+  const actual = await importOriginal()
+
+  return {
+    ...actual,
+    getApplicationConfig: vi.fn(() => ({
+      ...actual.getApplicationConfig(),
+      gkrEnabled: true
+    }))
+  }
+})
+
 describe('gkrKeywordRecommendations', () => {
   test('returns a gkr response given a query', async () => {
     const { defaultResponseHeaders } = getApplicationConfig()
@@ -62,5 +74,21 @@ describe('gkrKeywordRecommendations', () => {
 
     expect(response.statusCode).toBe(502)
     expect(JSON.parse(response.body)).toEqual({ error: 'Unable to retrieve keyword recommendations' })
+  })
+
+  describe('when GKR is disabled by feature toggle', () => {
+    test('returns a 503 without calling the upstream service', async () => {
+      getApplicationConfig.mockReturnValueOnce({
+        gkrEnabled: false,
+        defaultResponseHeaders: {}
+      })
+
+      global.fetch = vi.fn()
+
+      const response = await gkrKeywordRecommendations({ body: '{}' })
+
+      expect(response.statusCode).toBe(503)
+      expect(global.fetch).not.toHaveBeenCalled()
+    })
   })
 })
