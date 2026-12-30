@@ -7,6 +7,41 @@ import BulkActionsControlledValuePicker from '../BulkActionsControlledValuePicke
 
 import KeywordPicker from '../../KeywordPicker/KeywordPicker'
 
+const RELATED_URLS_KEYWORDS = {
+  url_content_type: [
+    {
+      value: 'CollectionURL',
+      subfields: ['type'],
+      type: [
+        {
+          value: 'EXTENDED METADATA',
+          subfields: ['subtype'],
+          subtype: [
+            { value: 'DMR++' },
+            { value: 'DMR++ MISSING DATA' }
+          ]
+        },
+        { value: 'PROJECT HOME PAGE' }
+      ]
+    },
+    {
+      value: 'DistributionURL',
+      subfields: ['type'],
+      type: [
+        { value: 'GET DATA' }
+      ]
+    }
+  ]
+}
+
+vi.mock('../../../hooks/useControlledKeywords', () => ({
+  __esModule: true,
+  default: vi.fn(() => ({
+    keywords: RELATED_URLS_KEYWORDS,
+    isLoading: false
+  }))
+}))
+
 // A single new keyword to "pick" -- used to test both multi-value (appends) and single-value
 // (replaces) behavior through the same stub, since that's the only thing that differs now.
 const PICKED_KEYWORD = {
@@ -78,6 +113,40 @@ vi.mock('../../DataCenterField/DataCenterField', () => ({
       </button>
     </div>
   ))
+}))
+
+// CustomSelectWidget has its own dedicated unit tests (its KMS-fetching behavior isn't this
+// file's concern) -- this stub just exposes enough of its wiring (id/label/required/the CMR
+// field name it's controlled by/its static enum options, when set) to confirm
+// BulkActionsControlledValuePicker passes the right props to it, plus a "pick"/"clear" button
+// per instance so a test can exercise its onChange.
+vi.mock('../../CustomSelectWidget/CustomSelectWidget', () => ({
+  __esModule: true,
+  default: vi.fn(({
+    id, label, onChange, required, schema, selectOptions, uiSchema
+  }) => {
+    const { enum: enumOptions = [] } = schema
+    // Collection Progress's static enum comes through `schema.enum`; Related URLs'
+    // KMS-backed fields come through `selectOptions` instead (see RelatedUrlField) -- either
+    // one, if set, is what CustomSelectWidget would actually render as its option list.
+    const options = selectOptions ?? enumOptions
+    const { controlName } = uiSchema?.['ui:controlled'] || {}
+    const pickedValue = `PICKED_${label.toUpperCase().replace(/\s+/g, '_')}`
+
+    return (
+      <div>
+        <span>
+          {`CustomSelectWidget id=${id} label=${label} required=${required} controlName=${controlName ?? ''} options=${options.join(',')}`}
+        </span>
+        <button type="button" onClick={() => onChange(pickedValue)}>
+          {`pick ${label}`}
+        </button>
+        <button type="button" onClick={() => onChange(undefined)}>
+          {`clear ${label}`}
+        </button>
+      </div>
+    )
+  })
 }))
 
 // BulkActionsControlledEntryList itself is unit-tested on its own (the Add/remove/pending
@@ -190,6 +259,47 @@ const dataCentersFieldConfig = {
       key: 'Roles',
       type: 'multiselect',
       options: ['ARCHIVER'],
+      ummRequired: true
+    }
+  ]
+}
+
+const collectionProgressFieldConfig = {
+  value: 'COLLECTION_PROGRESS',
+  updateValueFields: [
+    {
+      key: 'CollectionProgress',
+      type: 'select',
+      options: ['ACTIVE', 'PLANNED'],
+      ummRequired: true
+    }
+  ]
+}
+
+const relatedUrlsFieldConfig = {
+  value: 'RELATED_URLS',
+  updateValueFields: [
+    {
+      key: 'Description',
+      type: 'text'
+    },
+    {
+      key: 'URLContentType',
+      type: 'text',
+      ummRequired: true
+    },
+    {
+      key: 'Type',
+      type: 'text',
+      ummRequired: true
+    },
+    {
+      key: 'Subtype',
+      type: 'text'
+    },
+    {
+      key: 'URL',
+      type: 'text',
       ummRequired: true
     }
   ]
@@ -485,6 +595,128 @@ describe('BulkActionsControlledValuePicker', () => {
       // comes from passing its field def's `ummRequired` through as CustomMultiSelectWidget's
       // `required` prop, not a hardcoded `required={false}`.
       expect(screen.getByRole('img', { name: 'Required' })).toBeInTheDocument()
+    })
+  })
+
+  describe('Collection Progress', () => {
+    test('renders CustomSelectWidget wired to the field\'s static enum options and ummRequired', () => {
+      setup({
+        fieldConfig: collectionProgressFieldConfig,
+        allowMultiple: false,
+        value: '{}'
+      })
+
+      expect(screen.getByText(
+        'CustomSelectWidget id=bulk-actions-collection-progress label=Collection Progress required=true controlName= options=ACTIVE,PLANNED'
+      )).toBeInTheDocument()
+    })
+
+    test('picking a value and committing it writes a flat CollectionProgress object', async () => {
+      const { onChange, user } = setup({
+        fieldConfig: collectionProgressFieldConfig,
+        allowMultiple: false,
+        value: '{}'
+      })
+
+      await user.click(screen.getByRole('button', { name: 'pick Collection Progress' }))
+      await user.click(screen.getByRole('button', { name: 'add entry' }))
+
+      expect(onChange).toHaveBeenCalledWith(JSON.stringify({
+        CollectionProgress: 'PICKED_COLLECTION_PROGRESS'
+      }, null, 2))
+    })
+
+    test('clearing the selection writes an empty string, not undefined', async () => {
+      const { onChange, user } = setup({
+        fieldConfig: collectionProgressFieldConfig,
+        allowMultiple: false,
+        value: '{}'
+      })
+
+      await user.click(screen.getByRole('button', { name: 'clear Collection Progress' }))
+      await user.click(screen.getByRole('button', { name: 'add entry' }))
+
+      expect(onChange).toHaveBeenCalledWith(JSON.stringify({
+        CollectionProgress: ''
+      }, null, 2))
+    })
+  })
+
+  describe('Related URLs', () => {
+    test('renders a CustomSelectWidget for URLContentType/Type/Subtype, each with options parsed from the KMS keyword tree using an array filter (not the field name string, which `CustomSelectWidget`\'s own `ui:controlled` path would substring-match against unrelated nested fields)', () => {
+      setup({
+        fieldConfig: relatedUrlsFieldConfig,
+        allowMultiple: false,
+        value: '{}'
+      })
+
+      expect(screen.getByText(
+        'CustomSelectWidget id=bulk-actions-related-url-url-content-type label=URL Content Type required=true controlName= options=CollectionURL,DistributionURL'
+      )).toBeInTheDocument()
+
+      expect(screen.getByText(
+        'CustomSelectWidget id=bulk-actions-related-url-type label=Type required=true controlName= options=EXTENDED METADATA,GET DATA,PROJECT HOME PAGE'
+      )).toBeInTheDocument()
+
+      expect(screen.getByText(
+        'CustomSelectWidget id=bulk-actions-related-url-subtype label=Subtype required=false controlName= options=DMR++,DMR++ MISSING DATA'
+      )).toBeInTheDocument()
+    })
+
+    test('renders plain text inputs for Description and URL, since neither is KMS-controlled', () => {
+      setup({
+        fieldConfig: relatedUrlsFieldConfig,
+        allowMultiple: false,
+        value: '{}'
+      })
+
+      expect(screen.getByLabelText('Description')).toBeInTheDocument()
+      expect(screen.getByLabelText('URL')).toBeInTheDocument()
+    })
+
+    test('picking a URL Content Type commits it alone, scoped to its own key', async () => {
+      const { onChange, user } = setup({
+        fieldConfig: relatedUrlsFieldConfig,
+        allowMultiple: false,
+        value: '{}'
+      })
+
+      await user.click(screen.getByRole('button', { name: 'pick URL Content Type' }))
+      await user.click(screen.getByRole('button', { name: 'add entry' }))
+
+      expect(onChange).toHaveBeenCalledWith(JSON.stringify({
+        URLContentType: 'PICKED_URL_CONTENT_TYPE'
+      }, null, 2))
+    })
+
+    test('typing a Description commits it alone, scoped to its own key', async () => {
+      const { onChange, user } = setup({
+        fieldConfig: relatedUrlsFieldConfig,
+        allowMultiple: false,
+        value: '{}'
+      })
+
+      await user.type(screen.getByLabelText('Description'), 'x')
+      await user.click(screen.getByRole('button', { name: 'add entry' }))
+
+      expect(onChange).toHaveBeenCalledWith(JSON.stringify({
+        Description: 'x'
+      }, null, 2))
+    })
+
+    test('typing a URL commits it alone, scoped to its own key', async () => {
+      const { onChange, user } = setup({
+        fieldConfig: relatedUrlsFieldConfig,
+        allowMultiple: false,
+        value: '{}'
+      })
+
+      await user.type(screen.getByLabelText('URL'), 'x')
+      await user.click(screen.getByRole('button', { name: 'add entry' }))
+
+      expect(onChange).toHaveBeenCalledWith(JSON.stringify({
+        URL: 'x'
+      }, null, 2))
     })
   })
 
