@@ -112,7 +112,7 @@
     "express": "^4.19.2",
     "http": "^0.0.1-security",
     "http-proxy": "^1.18.1",
-    "jsdom": "^22.1.0",
+    "jsdom": "^31.3.0",
     "react-select-event": "^5.5.1",
     "s3rver": "^3.7.1",
     "start-server-and-test": "^2.0.2",
